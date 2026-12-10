@@ -4,7 +4,7 @@ Jogo 3D de navegador (three.js) para explorar o Jardim Botânico do Recife.
 
 > **Inspiração:** este projeto foi criado pensando no [Gêteá Recife](https://emilianoabad.com/getea-recife/), de Emiliano Abad, um jogo 3D de navegador ambientado no Recife. A ideia foi levar a mesma proposta (explorar um lugar real da cidade, direto no navegador) para o Jardim Botânico do Recife e a Mata Atlântica do Curado. Não é afiliado ao Gêteá Recife nem usa código ou arte dele.
 
-**No ar:** https://jardim.olimposec.com (também em https://jardim.161-97-112-52.sslip.io)
+**No ar:** https://jardimbotanicopernambuco.com (também em https://jardim.olimposec.com)
 
 ## O que tem no jogo
 

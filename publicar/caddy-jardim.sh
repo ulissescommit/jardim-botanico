@@ -14,7 +14,7 @@ awk '/^# jardim-botanico inicio/{skip=1} !skip{print} /^# jardim-botanico fim/{s
 cat >> "$CF.novo" <<BLOCO
 
 # jardim-botanico inicio
-$SITE, jardim.olimposec.com {
+$SITE, jardim.olimposec.com, jardimbotanicopernambuco.com, www.jardimbotanicopernambuco.com {
 	header {
 		-Server
 		Strict-Transport-Security "max-age=31536000"

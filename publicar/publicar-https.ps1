@@ -2,7 +2,7 @@
 $chave = Join-Path $env:USERPROFILE '.ssh\servidulas_ed25519'
 $alvo = 'root@161.97.112.52'
 $opts = @('-i', $chave, '-o', 'IdentitiesOnly=yes', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15')
-$url = 'https://jardim.161-97-112-52.sslip.io'
+$url = 'https://jardimbotanicopernambuco.com'
 Write-Host "=== Publicando o Jardim Botanico com HTTPS em $url ===" -ForegroundColor Green
 & scp @opts (Join-Path $PSScriptRoot 'caddy-jardim.sh') "${alvo}:caddy-jardim.sh"
 if ($LASTEXITCODE -ne 0) { Write-Host 'Falhou o envio.' -ForegroundColor Red; Read-Host 'Enter'; exit 1 }
