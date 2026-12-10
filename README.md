@@ -32,6 +32,12 @@ Jogo 3D de navegador (three.js) para explorar o Jardim Botânico do Recife.
 
 Servidor: contabo1 (AlmaLinux 10). O Caddy atende a porta 443, e o bloco do site fica entre os marcadores `# jardim-botanico inicio` e `fim` no `/etc/caddy/Caddyfile`.
 
+## Licença
+
+O código está sob a [licença MIT](LICENSE).
+
+As fotos em `site/fotos/` e as imagens catalogadas em `base-imagens/` **não** entram na MIT: cada uma mantém a licença do seu autor (CC0, CC BY ou CC BY-SA), indicada em `site/fotos/creditos.json` e em `base-imagens/base.db`. Ao reutilizar, mantenha o crédito e a licença de cada imagem.
+
 ## Créditos
 
 Projeto independente, sem vínculo com a Prefeitura do Recife. Fotos: autores e licenças em `site/fotos/creditos.json` e na caderneta do jogo. Textos das coleções baseados no site oficial do Jardim Botânico do Recife.
