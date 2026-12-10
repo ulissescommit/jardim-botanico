@@ -4,7 +4,7 @@ $c2 = 'root@169.58.5.121'
 $pasta = Join-Path $PSScriptRoot 'painel\rockula'
 $out = Join-Path $PSScriptRoot 'resultado-elk.txt'
 Write-Host '=== Painel do Jardim no RockUla (pode levar uns 10 minutos na primeira vez) ===' -ForegroundColor Green
-$arqs = @('docker-compose.yml', 'kibana.yml', 'instalar-elk.sh', 'coletar.py', 'painel.ndjson') | ForEach-Object { Join-Path $pasta $_ }
+$arqs = @('docker-compose.yml', 'kibana.yml', 'instalar-elk.sh', 'coletar.py', 'painel.ndjson', 'painel-index.html') | ForEach-Object { Join-Path $pasta $_ }
 & scp @o2 $arqs "${c2}:/root/jardim-elk/"
 if ($LASTEXITCODE -ne 0) { Write-Host 'Falhou o envio.' -ForegroundColor Red; Read-Host 'Enter'; exit 1 }
 & ssh @o2 $c2 'bash /root/jardim-elk/instalar-elk.sh' 2>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath $out

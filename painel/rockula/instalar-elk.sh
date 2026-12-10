@@ -66,7 +66,23 @@ docker network connect "$NET" jardim-kibana 2>/dev/null || true
 cp -a "$CADDYF" "$D/Caddyfile.bak.$(date +%Y%m%d%H%M%S)"
 ORIG=$(cat "$CADDYF")
 NOVO=$(printf '%s\n' "$ORIG" | awk '/^# jardim-painel inicio/{s=1} !s{print} /^# jardim-painel fim/{s=0}')
-printf '%s\n\n# jardim-painel inicio\n%s {\n\tencode gzip\n\t@raiz path /\n\tredir @raiz "/login?auth_provider_hint=publico&next=%%2Fs%%2Fjardim%%2Fapp%%2Fdashboards%%23%%2Fview%%2Fjardim-painel" 302\n\treverse_proxy jardim-kibana:5601\n}\n# jardim-painel fim\n' "$NOVO" "$HOST" > "$CADDYF"
+mkdir -p /opt/servidorula/sites/jardim-painel && chmod 755 /opt/servidorula/sites/jardim-painel && install -m 644 "$D/painel-index.html" /opt/servidorula/sites/jardim-painel/index.html
+{ printf '%s\n\n' "$NOVO"; cat <<'BLOCO'
+# jardim-painel inicio
+painel.jardimbotanicopernambuco.com {
+	encode gzip
+	handle / {
+		root * /srv/jardim-painel
+		rewrite * /index.html
+		file_server
+	}
+	handle {
+		reverse_proxy jardim-kibana:5601
+	}
+}
+# jardim-painel fim
+BLOCO
+} > "$CADDYF"
 if docker exec $CADDYC caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1; then
   docker exec $CADDYC caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile && echo "    caddy recarregado (rede $NET)"
 else
