@@ -1,0 +1,24 @@
+server.host: "0.0.0.0"
+server.name: jardim-kibana
+server.publicBaseUrl: "https://painel.jardimbotanicopernambuco.com"
+elasticsearch.hosts: ["http://jardim-es:9200"]
+elasticsearch.username: "kibana_system"
+elasticsearch.password: "${KIBANA_SYSTEM_PASSWORD}"
+xpack.security.encryptionKey: "${KIBANA_KEY1}"
+xpack.encryptedSavedObjects.encryptionKey: "${KIBANA_KEY2}"
+xpack.reporting.encryptionKey: "${KIBANA_KEY3}"
+xpack.security.sameSiteCookies: "Lax"
+telemetry.optIn: false
+telemetry.allowChangingOptInStatus: false
+newsfeed.enabled: false
+# Painel publico (anonimo, so leitura do espaco Jardim) + login da equipe (ula, marilia)
+xpack.security.authc.providers:
+  anonymous.publico:
+    order: 0
+    description: "Ver o painel (público)"
+    credentials:
+      username: "painel_publico"
+      password: "${PUBLICO_PASSWORD}"
+  basic.equipe:
+    order: 1
+    description: "Entrar como equipe"

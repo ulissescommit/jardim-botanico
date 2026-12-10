@@ -1,0 +1,42 @@
+# Elasticsearch + Kibana do painel do Jardim Botanico (RockUla). Segredos em .env (0600), nunca aqui.
+name: jardim-elk
+services:
+  es:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.19.23
+    container_name: jardim-es
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=true
+      - xpack.security.http.ssl.enabled=false
+      - xpack.security.transport.ssl.enabled=false
+      - xpack.license.self_generated.type=basic
+      - ELASTIC_PASSWORD=${ELASTIC_PASSWORD}
+      - ES_JAVA_OPTS=-Xms1g -Xmx1g
+      - TZ=America/Recife
+    ports:
+      - "127.0.0.1:9200:9200"
+    volumes:
+      - esdados:/usr/share/elasticsearch/data
+    ulimits:
+      memlock: { soft: -1, hard: -1 }
+    mem_limit: 2g
+    restart: unless-stopped
+    networks: [interna]
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.19.23
+    container_name: jardim-kibana
+    env_file: .env
+    environment:
+      - TZ=America/Recife
+    volumes:
+      - ./kibana.yml:/usr/share/kibana/config/kibana.yml:ro
+    ports:
+      - "127.0.0.1:5601:5601"
+    depends_on: [es]
+    mem_limit: 1536m
+    restart: unless-stopped
+    networks: [interna]
+volumes:
+  esdados:
+networks:
+  interna:
