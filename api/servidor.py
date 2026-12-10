@@ -380,6 +380,30 @@ if __name__ == '__main__':
         with open(USERS_FILE + '.novo', 'w') as f: f.write(''.join(f'{k}:{v}\n' for k, v in u.items()))
         os.chmod(USERS_FILE + '.novo', 0o600); os.replace(USERS_FILE + '.novo', USERS_FILE)
         print('SENHAUSUARIO=' + senha); sys.exit(0)
+    if len(sys.argv) == 2 and sys.argv[1] in ('--simular', '--apagar-simulacao'):
+        x("DELETE FROM escolas WHERE nome LIKE '%(simulad%'")
+        if sys.argv[1] == '--apagar-simulacao': print('SIMULACAO=apagada'); sys.exit(0)
+        import random
+        rnd = random.Random()
+        hoje = date.today().isoformat()
+        dados = [
+            ('Escola Municipal Ilha do Retiro (simulada)', 'Recife', 'Municipal', 'Profa. Joana Lima', [
+                ('5º ano', 'A', 'Joana Lima', ['Ana Beatriz Souza', 'Bruno Henrique Lima', 'Carla Mendes', 'Davi Rocha', 'Eduarda Silva', 'Felipe Araújo', 'Gabriela Nunes', 'Heitor Cavalcanti', 'Isabela Freitas', 'João Pedro Barros', 'Larissa Moura', 'Miguel Santos']),
+                ('4º ano', 'B', 'Paulo Ramos', ['Nicole Ferreira', 'Otávio Pires', 'Pietra Gomes', 'Rafael Costa', 'Sofia Albuquerque', 'Thiago Melo', 'Valentina Rego', 'Yuri Batista'])]),
+            ('Colégio Boa Vista (simulado)', 'Recife', 'Particular', 'Coord. Ricardo Alves', [
+                ('6º ano', 'C', 'Ricardo Alves', ['Alice Monteiro', 'Arthur Leite', 'Beatriz Coelho', 'Caio Vasconcelos', 'Clara Holanda', 'Enzo Queiroz', 'Helena Tavares', 'Lucas Brandão', 'Manuela Dias', 'Pedro Lucena'])])]
+        for nome, cidade, rede, contato, turmas in dados:
+            eid = x('INSERT INTO escolas(nome,cidade,rede,contato,criado_em) VALUES(?,?,?,?,?)', (nome, cidade, rede, contato, agora())).lastrowid
+            for serie, turma, prof, alunos in turmas:
+                vid = x('INSERT INTO visitas(escola_id,data,turma,serie,professor,codigo,criado_em) VALUES(?,?,?,?,?,?,?)',
+                        (eid, hoje, turma, serie, prof, novo_codigo(), agora())).lastrowid
+                for an in alunos:
+                    if rnd.random() < .15:
+                        x('INSERT INTO alunos(visita_id,nome,criado_em) VALUES(?,?,?)', (vid, an, agora())); continue
+                    a = {'quiz': rnd.randint(2, 12) * 10, 'fotos': rnd.randint(1, 17), 'sementes': rnd.randint(2, 24), 'estacoes': rnd.randint(4, 12)}
+                    x('''INSERT INTO alunos(visita_id,nome,token,quiz,fotos,sementes,estacoes,pontuacao,ultimo,criado_em)
+                         VALUES(?,?,?,?,?,?,?,?,?,?)''', (vid, an, secrets.token_urlsafe(24), a['quiz'], a['fotos'], a['sementes'], a['estacoes'], calc(a), agora(), agora()))
+        print('SIMULACAO=ok'); sys.exit(0)
     senha_admin()
     print(f'API do Jardim em 127.0.0.1:{PORTA} (banco {DB})', flush=True)
     ThreadingHTTPServer(('127.0.0.1', PORTA), H).serve_forever()

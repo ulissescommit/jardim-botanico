@@ -65,6 +65,9 @@ for H in jardimbotanicopernambuco.com jardim.olimposec.com; do
   echo "    $H: api $C, gerencia $G"
 done
 [[ $C == 200 && $G == 200 ]] && echo "GERENCIAOK=1"
+if [[ -n ${SIMULAR:-} ]]; then
+  runuser -u jardimapi -- env JARDIM_USUARIOS=$DADOS/usuarios.txt JARDIM_DB=$DADOS/jardim.db JARDIM_SENHA_FILE=$DADOS/senha-admin.txt python3 $APP/servidor.py "$SIMULAR"
+fi
 if [[ -n ${NOVO_USUARIO:-} ]]; then
   runuser -u jardimapi -- env JARDIM_USUARIOS=$DADOS/usuarios.txt JARDIM_DB=$DADOS/jardim.db JARDIM_SENHA_FILE=$DADOS/senha-admin.txt python3 $APP/servidor.py --novo-usuario "$NOVO_USUARIO"
   echo "==> usuario $NOVO_USUARIO criado (senha nova de 40 caracteres)"
