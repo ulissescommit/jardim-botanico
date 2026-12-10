@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Base de imagens — Jardim Botânico do Recife</title>
+<style>
+:root{color-scheme:light;--mata:#17301f;--sol:#f08a3c;--creme:#fff4d6}
+*{box-sizing:border-box;min-width:0}body{margin:0;font:16px/1.5 system-ui,sans-serif;background:#f6f1e4;color:#13231a}
+header{background:var(--mata);color:var(--creme);padding:20px max(4vw,16px)}h1{margin:0;font-size:clamp(24px,4vw,36px)}header p{margin:4px 0 0;opacity:.85}
+.bar{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px max(4vw,16px);background:#f6f1e4;border-bottom:1px solid #d9cfb5}
+select,input{font:inherit;font-size:16px;min-height:44px;padding:0 12px;border:1px solid #b9ad8f;border-radius:10px;background:#fff}
+#n{font-weight:700}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;padding:16px max(4vw,16px) 40px}
+figure{margin:0;background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+figure img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:#ddd}
+figcaption{padding:8px 10px 10px;font-size:13px;line-height:1.35}figcaption b{display:block;font-size:14px}figcaption a{color:#8a3d12}
+.tag{display:inline-block;background:var(--sol);color:#1b1206;border-radius:6px;padding:0 6px;font-size:11px;font-weight:700;margin-left:4px}
+#mais{display:block;margin:0 auto 40px;min-height:48px;padding:0 24px;border:0;border-radius:12px;background:var(--mata);color:var(--creme);font-weight:700;font-size:16px;cursor:pointer}
+</style></head><body>
+<header><h1>Base de imagens do projeto Jardim Botânico</h1><p>Plantas, bichos e paisagens das coleções do Jardim Botânico do Recife. Todas com licença livre e crédito.</p></header>
+<div class="bar"><select id="g" aria-label="Grupo"><option value="">Todos os grupos</option></select><select id="e" aria-label="Espécie"><option value="">Todas as espécies</option></select>
+<input id="q" type="search" placeholder="Buscar nome, autor ou local" aria-label="Buscar"><label><input id="pe" type="checkbox" style="min-height:auto"> Só Pernambuco</label><span id="n"></span></div>
+<div class="grid" id="grid"></div><button id="mais" hidden>Mostrar mais</button>
+<script>
+{const $=s=>document.querySelector(s),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let all=[],list=[],shown=0;
+fetch('base.json').then(r=>r.json()).then(d=>{all=d.imagens;const gs=[...new Set(all.map(i=>i.grupo))].sort();$('#g').innerHTML+=gs.map(g=>`<option>${esc(g)}</option>`).join('');fillEsp();run()}).catch(()=>{$('#n').textContent='Não consegui ler base.json (abra pelo servidor, não pelo arquivo).'});
+function fillEsp(){const g=$('#g').value,es=[...new Map(all.filter(i=>!g||i.grupo===g).map(i=>[i.termo,i.nome_popular])).entries()].sort();$('#e').innerHTML='<option value="">Todas as espécies</option>'+es.map(([t,p])=>`<option value="${esc(t)}">${esc(p)} (${esc(t)})</option>`).join('')}
+function run(){const g=$('#g').value,e=$('#e').value,q=$('#q').value.trim().toLowerCase(),pe=$('#pe').checked;
+ list=all.filter(i=>(!g||i.grupo===g)&&(!e||i.termo===e)&&(!pe||/pernambuco|recife|, pe\b/i.test(i.local||''))&&(!q||[i.nome_popular,i.termo,i.nome_cientifico,i.autor,i.local].join(' ').toLowerCase().includes(q)));
+ $('#n').textContent=list.length+' imagens';$('#grid').innerHTML='';shown=0;more()}
+function more(){const part=list.slice(shown,shown+120);shown+=part.length;
+ $('#grid').insertAdjacentHTML('beforeend',part.map(i=>`<figure><img src="imagens/${esc(i.arquivo)}" alt="${esc(i.nome_popular)}" loading="lazy"><figcaption><b>${esc(i.nome_popular)}${i.no_jbr?'<span class="tag">no JBR</span>':''}</b><i>${esc(i.nome_cientifico||i.termo)}</i><br>${esc(i.local||'')}<br><a href="${esc(i.url_pagina)}" target="_blank" rel="noopener">${esc(i.autor)}</a> · ${esc(i.licenca)}</figcaption></figure>`).join(''));
+ $('#mais').hidden=shown>=list.length}
+$('#g').onchange=()=>{fillEsp();run()};$('#e').onchange=run;$('#pe').onchange=run;let t;$('#q').oninput=()=>{clearTimeout(t);t=setTimeout(run,250)};$('#mais').onclick=more;}
+</script></body></html>

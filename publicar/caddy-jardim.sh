@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Publica o jogo Jardim Botanico via Caddy (HTTPS automatico) em jardim.161-97-112-52.sslip.io, aberto (sem senha).
+set -euo pipefail
+SITE=jardim.161-97-112-52.sslip.io
+CF=/etc/caddy/Caddyfile
+PASTA=/var/www/jardim-botanico
+USUARIO=ulisses
+[[ -f $PASTA/index.html ]] || { echo "Jogo nao encontrado em $PASTA"; exit 1; }
+command -v caddy >/dev/null || { echo "caddy nao encontrado"; exit 1; }
+BK=$CF.bak.jardim.$(date +%Y%m%d%H%M%S)
+cp -a "$CF" "$BK"; echo "==> backup do Caddyfile: $BK"
+# remove bloco antigo do jardim (entre marcadores) e acrescenta o novo
+awk '/^# jardim-botanico inicio/{skip=1} !skip{print} /^# jardim-botanico fim/{skip=0}' "$BK" > "$CF.novo"
+cat >> "$CF.novo" <<BLOCO
+
+# jardim-botanico inicio
+$SITE, jardim.olimposec.com {
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+	}
+	encode gzip
+	root * $PASTA
+	file_server
+}
+# jardim-botanico fim
+BLOCO
+if caddy validate --config "$CF.novo" --adapter caddyfile >/tmp/caddy-validate.log 2>&1; then
+  cp "$CF.novo" "$CF"; rm -f "$CF.novo"
+  chown -R root:root "$PASTA"; chmod -R a+rX "$PASTA"
+  command -v restorecon >/dev/null && restorecon -R "$PASTA" || true
+  systemctl reload caddy && echo "==> Caddy recarregado"
+else
+  echo "Configuracao invalida, nada foi alterado:"; tail -20 /tmp/caddy-validate.log; rm -f "$CF.novo"; exit 1
+fi
+echo "==> testando https://$SITE (o certificado pode levar alguns segundos)"
+for i in 1 2 3 4 5 6 7 8 9 10; do
+  C=$(curl -s -o /dev/null -w '%{http_code}' -m 10 --resolve "$SITE:443:127.0.0.1" "https://$SITE/" || true)
+  echo "    tentativa $i: HTTP $C"; [[ "$C" == 200 ]] && break; sleep 3
+done
+[[ "${C:-}" == 200 ]] && echo "SITEOK=1"
