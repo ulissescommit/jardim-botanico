@@ -12,8 +12,9 @@ Jogo 3D de navegador (three.js) para explorar o Jardim Botânico do Recife.
 |---|---|
 | 12 pontos | Portão da BR-232, Econúcleo, Meliponário, Flores Tropicais (espelho d'água), Jardim das Palmeiras, Plantas Medicinais, Jardim Sensorial, Bromeliário, Cactário, Orquidário, Lago da Mata e Trilha da Mata |
 | Galerias | Cada ponto mostra fotos reais com licença livre e crédito (Wikimedia Commons) |
+| Quiz | Uma pergunta por ponto (12 no total), 10 pontos cada, placar de até 120 |
 | Conquistas | 17 fotos para tirar dentro do jogo (tecla F), salvas no navegador |
-| Extras | 24 sementes, placas de direção, saguis, borboletas, sons de mata gerados no navegador, minimapa e caderneta |
+| Extras | Cantos de pássaros do Nordeste que mudam com o tempo e o lugar, 24 sementes, placas de direção, saguis, borboletas, sons de mata gerados no navegador, minimapa e caderneta |
 
 ## Estrutura
 
