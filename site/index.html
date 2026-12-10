@@ -24,16 +24,17 @@ button:focus-visible{outline:3px solid var(--sol);outline-offset:2px}
 <canvas id="game" tabindex="0" aria-label="Cena 3D do jogo"></canvas>
 
 <style>
-#start{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;justify-content:flex-end;padding:max(5vw,20px);background:linear-gradient(180deg,#33507a 0%,#b9727a 34%,#f0a05c 60%,#f6c27e 70%,#17301f 70.2%);transition:background .8s}
+#start{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;justify-content:safe flex-end;overflow-y:auto;padding:max(5vw,20px);background:linear-gradient(180deg,#33507a 0%,#b9727a 34%,#f0a05c 60%,#f6c27e 70%,#17301f 70.2%);transition:background .8s}
 #start .sil{position:absolute;left:0;right:0;bottom:0;width:100%;height:56%}
 #start.live{background:linear-gradient(90deg,rgba(14,26,17,.86),rgba(14,26,17,.4) 55%,rgba(14,26,17,0) 85%)}
 #start.live .sil{display:none}
 .inner{position:relative;max-width:640px}
 .tag{margin:0 0 10px;font-weight:800;font-size:15px;opacity:.9}
-h1{font:400 clamp(44px,9.5vw,108px)/.9 Bungee,Impact,sans-serif;margin:0;color:var(--creme);text-shadow:0 4px 0 #1d3b25,0 9px 0 #0c1a10,0 16px 30px rgba(0,0,0,.5);text-wrap:balance}
+h1{font:400 clamp(38px,min(9.5vw,12.5vh),108px)/.9 Bungee,Impact,sans-serif;margin:0;color:var(--creme);text-shadow:0 4px 0 #1d3b25,0 9px 0 #0c1a10,0 16px 30px rgba(0,0,0,.5);text-wrap:balance}
 h1 span{display:block}
 .do{display:inline-block;transform:rotate(-4deg);background:var(--sol);color:#1b1206;font:400 clamp(20px,3.4vw,34px)/1 Bungee,Impact,sans-serif;padding:9px 16px 6px;margin:14px 0 18px;box-shadow:0 5px 0 #8a3d12}
 .lead{font-size:17px;max-width:34em;margin:0 0 20px}
+@media (max-height:720px){.do{margin:8px 0 10px}.lead{font-size:15px;margin-bottom:12px}.ctl{margin-top:8px}.credit{margin-top:10px}}
 .row{display:flex;flex-wrap:wrap;gap:14px;align-items:center}
 #play{background:var(--sol);color:#1b1206;font-size:18px;min-height:56px;padding:0 30px;box-shadow:0 5px 0 #8a3d12}
 #play:active{transform:translateY(3px);box-shadow:0 2px 0 #8a3d12}
