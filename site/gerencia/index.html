@@ -63,6 +63,7 @@ dialog h2{font-size:17px;color:var(--mata)}
   <form id="fLogin">
     <h1>Gerência do Jardim</h1>
     <p class="dica">Área da equipe do parque: escolas, visitas, alunos e ranking.</p>
+    <label>Usuário<input id="usuario" autocomplete="username" placeholder="admin" autocapitalize="none"></label>
     <label>Senha<input type="password" id="senha" autocomplete="current-password" required></label>
     <button>Entrar</button>
   </form>
@@ -70,7 +71,7 @@ dialog h2{font-size:17px;color:var(--mata)}
 
 <div id="app" hidden>
 <header>
-  <h1><small>Jardim Botânico do Recife</small>Gerência</h1>
+  <h1><small>Jardim Botânico do Recife · <span id="quem"></span></small>Gerência</h1>
   <nav aria-label="Seções">
     <button data-aba="painel">Painel</button><button data-aba="escolas">Escolas</button>
     <button data-aba="visitas">Visitas</button><button data-aba="alunos">Alunos</button>
@@ -152,7 +153,7 @@ async function api(path,opt={}){const r=await fetch('/api'+path,{...opt,headers:
  if(!r.ok)throw new Error(j.erro||('Erro '+r.status));return j}
 function sair(){TOK='';sessionStorage.removeItem('jbr-adm');$('#app').hidden=true;$('#login').hidden=false;$('#senha').focus()}
 $('#sair').onclick=sair;
-$('#fLogin').onsubmit=async e=>{e.preventDefault();try{const j=await api('/admin/login',{method:'POST',body:{senha:$('#senha').value}});TOK=j.token;sessionStorage.setItem('jbr-adm',TOK);$('#senha').value='';iniciar()}catch(err){msg(err.message,1)}};
+$('#fLogin').onsubmit=async e=>{e.preventDefault();try{const j=await api('/admin/login',{method:'POST',body:{usuario:$('#usuario').value,senha:$('#senha').value}});TOK=j.token;sessionStorage.setItem('jbr-adm',TOK);$('#senha').value='';iniciar()}catch(err){msg(err.message,1)}};
 $$('[data-fecha]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
 
 function tabela(cols,linhas,vazio){if(!linhas.length)return`<p class="vazio">${vazio}</p>`;
@@ -238,7 +239,7 @@ $('#csv').onclick=async ev=>{ev.preventDefault();try{const r=await fetch('/api/a
 async function mostrar(arg){$$('nav [data-aba]').forEach(b=>b.dataset.aba===aba?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
  $$('[data-sec]').forEach(s=>s.hidden=s.dataset.sec!==aba);location.hash=aba;
  try{await({painel,escolas:telaEscolas,visitas:telaVisitas,alunos:()=>telaAlunos(arg),ranking:telaRanking})[aba]()}catch(e){msg(e.message,1)}}
-function iniciar(){$('#login').hidden=true;$('#app').hidden=false;aba=(location.hash.slice(1)||'painel');if(!['painel','escolas','visitas','alunos','ranking'].includes(aba))aba='painel';mostrar()}
+function iniciar(){$('#quem').textContent=(TOK.split('.')[1]||'');$('#login').hidden=true;$('#app').hidden=false;aba=(location.hash.slice(1)||'painel');if(!['painel','escolas','visitas','alunos','ranking'].includes(aba))aba='painel';mostrar()}
 TOK?iniciar():sair();
 </script>
 </body></html>

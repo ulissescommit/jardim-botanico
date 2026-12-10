@@ -6,6 +6,9 @@ Variáveis de ambiente:
   JARDIM_DB         caminho do banco (padrão ./jardim.db)
   JARDIM_SENHA_FILE arquivo com a senha da gerência (padrão ./senha-admin.txt)
   JARDIM_PORTA      porta local (padrão 8095)
+  JARDIM_USUARIOS   arquivo com outros usuários da gerência (padrão ./usuarios.txt)
+
+Criar usuário:  python3 servidor.py --novo-usuario NOME   (gera senha de 40 caracteres)
 """
 import csv, hashlib, hmac, io, json, os, re, secrets, sqlite3, string, threading, time, unicodedata
 from datetime import date, datetime
@@ -15,6 +18,7 @@ from urllib.parse import urlparse, parse_qs
 DB = os.environ.get('JARDIM_DB', 'jardim.db')
 SENHA_FILE = os.environ.get('JARDIM_SENHA_FILE', 'senha-admin.txt')
 PORTA = int(os.environ.get('JARDIM_PORTA', '8095'))
+USERS_FILE = os.environ.get('JARDIM_USUARIOS', 'usuarios.txt')
 LIM = {'quiz': 120, 'fotos': 17, 'sementes': 24, 'estacoes': 12}
 PESO = {'quiz': 1, 'fotos': 5, 'sementes': 2, 'estacoes': 3}
 MAXPTS = sum(LIM[k] * PESO[k] for k in LIM)
@@ -64,14 +68,39 @@ def senha_admin():
 
 SEGREDO = hashlib.sha256(('jardim:' + senha_admin()).encode()).digest()
 
-def token_admin():
-    exp = str(int(time.time()) + SESS_H * 3600)
-    return exp + '.' + hmac.new(SEGREDO, exp.encode(), 'sha256').hexdigest()
+def hash_senha(senha, sal=None):
+    sal = sal or secrets.token_hex(16)
+    return 'pbkdf2$200000$' + sal + '$' + hashlib.pbkdf2_hmac('sha256', senha.encode(), sal.encode(), 200000).hex()
+
+def usuarios():
+    u = {}
+    try:
+        with open(USERS_FILE) as f:
+            for l in f:
+                if ':' in l: n, h = l.strip().split(':', 1); u[n] = h
+    except FileNotFoundError: pass
+    return u
+
+def confere(usuario, senha):
+    usuario = (usuario or '').strip().lower()
+    if usuario in ('', 'admin'):
+        return 'admin' if hmac.compare_digest(senha.encode(), senha_admin().encode()) else None
+    h = usuarios().get(usuario)
+    if not h:
+        hash_senha(senha); return None
+    _, it, sal, dig = h.split('$')
+    calc_ = hashlib.pbkdf2_hmac('sha256', senha.encode(), sal.encode(), int(it)).hex()
+    return usuario if hmac.compare_digest(calc_, dig) else None
+
+def token_admin(usuario):
+    corpo = str(int(time.time()) + SESS_H * 3600) + '.' + usuario
+    return corpo + '.' + hmac.new(SEGREDO, corpo.encode(), 'sha256').hexdigest()
 
 def admin_ok(tok):
     try:
-        exp, sig = tok.split('.', 1)
-        return int(exp) > time.time() and hmac.compare_digest(sig, hmac.new(SEGREDO, exp.encode(), 'sha256').hexdigest())
+        corpo, sig = tok.rsplit('.', 1); exp, usuario = corpo.split('.', 1)
+        ok = int(exp) > time.time() and hmac.compare_digest(sig, hmac.new(SEGREDO, corpo.encode(), 'sha256').hexdigest())
+        return ok and (usuario == 'admin' or usuario in usuarios())
     except Exception: return False
 
 falhas = {}
@@ -230,8 +259,10 @@ class H(BaseHTTPRequestHandler):
         ip = self.ip()
         if bloqueado(ip): return self.erro(429, 'muitas tentativas; espere 15 minutos')
         d = self.corpo()
-        if hmac.compare_digest(str(d.get('senha', '')).strip(), senha_admin()):
-            falhas.pop(ip, None); return self.out(200, {'token': token_admin(), 'horas': SESS_H})
+        u = confere(str(d.get('usuario', '')), str(d.get('senha', '')).strip())
+        if u:
+            falhas.pop(ip, None); print('login ok:', u, ip, flush=True)
+            return self.out(200, {'token': token_admin(u), 'usuario': u, 'horas': SESS_H})
         falhas.setdefault(ip, []).append(time.time()); time.sleep(1)
         return self.erro(401, 'senha errada')
 
@@ -339,6 +370,16 @@ class H(BaseHTTPRequestHandler):
 
 
 if __name__ == '__main__':
+    import sys
+    if len(sys.argv) == 3 and sys.argv[1] == '--novo-usuario':
+        nome = sys.argv[2].strip().lower()
+        if not re.fullmatch(r'[a-z][a-z0-9._-]{1,30}', nome) or nome == 'admin': sys.exit('nome de usuário inválido')
+        alf = string.ascii_letters + string.digits
+        senha = ''.join(secrets.choice(alf) for _ in range(40))
+        u = usuarios(); u[nome] = hash_senha(senha)
+        with open(USERS_FILE + '.novo', 'w') as f: f.write(''.join(f'{k}:{v}\n' for k, v in u.items()))
+        os.chmod(USERS_FILE + '.novo', 0o600); os.replace(USERS_FILE + '.novo', USERS_FILE)
+        print('SENHAUSUARIO=' + senha); sys.exit(0)
     senha_admin()
     print(f'API do Jardim em 127.0.0.1:{PORTA} (banco {DB})', flush=True)
     ThreadingHTTPServer(('127.0.0.1', PORTA), H).serve_forever()
