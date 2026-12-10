@@ -72,6 +72,8 @@ h1 span{display:block}
 .btns{position:absolute;top:182px;right:14px;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
 .btns button{background:rgba(14,26,17,.8);color:var(--creme);border:2px solid rgba(255,244,214,.3);font-size:14px}
 #zone{position:absolute;left:50%;top:16px;transform:translateX(-50%);margin:0;font:400 18px/1.1 Bungee,Impact,sans-serif;text-shadow:0 2px 0 #0c1a10,0 4px 12px rgba(0,0,0,.6);pointer-events:none;white-space:nowrap}
+#ave{position:absolute;left:14px;bottom:22px;margin:0;padding:6px 12px;border-radius:10px;background:rgba(14,26,17,.78);font-weight:800;font-size:14px;opacity:0;transition:opacity .8s;pointer-events:none}
+#ave.on{opacity:1}
 #hint{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);margin:0;width:min(560px,calc(100% - 28px));text-align:center;background:rgba(14,26,17,.78);border-radius:12px;padding:10px 14px;font-size:15px;transition:opacity .8s;pointer-events:none}
 @media(max-width:600px){#map{width:112px;height:112px}.btns{top:136px}.chips{max-width:calc(100% - 140px)}.chip{font-size:13px;padding:6px 9px}#zone{top:auto;bottom:150px;font-size:15px}}
 #shoot{position:absolute;right:16px;bottom:22px;min-height:62px;padding:0 22px;background:var(--sol);color:#1b1206;box-shadow:0 5px 0 #8a3d12;font-size:17px}
@@ -104,6 +106,7 @@ h1 span{display:block}
   <canvas id="map" width="300" height="300" aria-label="Minimapa"></canvas>
   <div class="btns"><button id="bAlbum">Álbum de fotos</button><button id="bBook">Caderneta</button><button id="bSound">Som ligado</button></div>
   <p id="zone"></p>
+  <p id="ave"></p>
   <p id="hint"></p>
   <p id="aim"></p>
   <button id="shoot">Fotografar</button>
@@ -544,9 +547,26 @@ function initAudio(){if(AC){AC.resume();return}const C=window.AudioContext||wind
   if(am){const a=AC.createGain();a.gain.value=.5;const o=AC.createOscillator();o.frequency.value=am;const og=AC.createGain();og.gain.value=.5;o.connect(og).connect(a.gain);o.start();s.connect(fl).connect(a).connect(g)}else s.connect(fl).connect(g);
   g.connect(master);s.start();return g};
  bed=loop('lowpass',520,.5);buzz=loop('bandpass',240,4,9);water=loop('bandpass',1100,.7);cic=loop('bandpass',5200,6,38);birds()}catch(e){AC=null}}
-function chirp(){const t=AC.currentTime,n=2+Math.floor(Math.random()*4),f=1700+Math.random()*2400,pan=AC.createStereoPanner?AC.createStereoPanner():AC.createGain();if(pan.pan)pan.pan.value=Math.random()*2-1;pan.connect(sfx);
- for(let i=0;i<n;i++){const o=AC.createOscillator(),g=AC.createGain(),s=t+i*.11;o.frequency.setValueAtTime(f,s);o.frequency.exponentialRampToValueAtTime(f*(1.3+Math.random()*.4),s+.06);g.gain.setValueAtTime(0,s);g.gain.linearRampToValueAtTime(.06,s+.01);g.gain.exponentialRampToValueAtTime(.001,s+.09);o.connect(g).connect(pan);o.start(s);o.stop(s+.1)}}
-function birds(){if(AC&&started)chirp();setTimeout(birds,(mataF>.5?400:1100)+Math.random()*2400)}
+/* pássaros do Nordeste (sons sintetizados): o canto muda de espécie com o tempo e com o lugar */
+function nota(f0,f1,ini,dur,vol,pan,tipo,vib){const o=AC.createOscillator(),g=AC.createGain();o.type=tipo||'sine';o.frequency.setValueAtTime(f0,ini);o.frequency.exponentialRampToValueAtTime(Math.max(40,f1),ini+dur);
+ if(vib){const l=AC.createOscillator(),lg=AC.createGain();l.frequency.value=vib[0];lg.gain.value=vib[1];l.connect(lg).connect(o.frequency);l.start(ini);l.stop(ini+dur+.02)}
+ g.gain.setValueAtTime(0,ini);g.gain.linearRampToValueAtTime(vol,ini+Math.min(.02,dur/4));g.gain.setValueAtTime(vol,ini+dur*.7);g.gain.exponentialRampToValueAtTime(.0008,ini+dur);o.connect(g).connect(pan);o.start(ini);o.stop(ini+dur+.03)}
+const AVES={
+ 'Bem-te-vi':(t,p)=>{nota(2500,2600,t,.09,.09,p);nota(3000,3200,t+.16,.08,.09,p);nota(3500,2700,t+.3,.32,.1,p,'sine',[28,90])},
+ 'Sabiá-laranjeira':(t,p)=>{let x=t;const n=4+Math.floor(Math.random()*4);for(let i=0;i<n;i++){const f=1700+Math.random()*1400,d=.12+Math.random()*.2;nota(f,f*(.85+Math.random()*.35),x,d,.07,p,'sine',[7,40]);x+=d+.05+Math.random()*.08}},
+ 'Cambacica':(t,p)=>{for(let i=0;i<10;i++)nota(6800,6100,t+i*.045,.035,.04,p)},
+ 'Sanhaço':(t,p)=>{let x=t;for(let i=0;i<5;i++){const f=4200+Math.random()*900;nota(f,f*1.25,x,.07,.05,p,'sine',[60,300]);x+=.1+Math.random()*.06}},
+ 'Galo-de-campina':(t,p)=>{let x=t;for(let i=0;i<9;i++){const f=2200+Math.random()*1900;nota(f,f*(.7+Math.random()*.6),x,.06,.065,p);x+=.07}},
+ 'Rolinha fogo-apagou':(t,p)=>{nota(620,600,t,.22,.11,p,'sine',[5,8]);nota(680,640,t+.36,.2,.11,p,'sine',[5,8]);nota(580,520,t+.7,.42,.12,p,'sine',[5,10])},
+ 'Canário-da-terra':(t,p)=>{let x=t;for(let i=0;i<7;i++){const f=3000+Math.random()*1800;nota(f,f*1.15,x,.05,.06,p,'triangle');x+=.06}}
+};
+const AVES_MATA=['Sabiá-laranjeira','Bem-te-vi','Sanhaço','Rolinha fogo-apagou'],AVES_JARDIM=['Bem-te-vi','Cambacica','Galo-de-campina','Canário-da-terra','Sanhaço','Rolinha fogo-apagou'];
+let aveAtual='Bem-te-vi',aveAte=0;
+function chirp(){const now=performance.now();
+ if(now>aveAte){const lista=mataF>.5?AVES_MATA:AVES_JARDIM;let novo=aveAtual;while(novo===aveAtual)novo=lista[Math.floor(Math.random()*lista.length)];aveAtual=novo;aveAte=now+25000+Math.random()*20000;const el=document.getElementById('ave');if(el){el.textContent='Canto: '+aveAtual;el.classList.add('on');setTimeout(()=>el.classList.remove('on'),6000)}}
+ const pan=AC.createStereoPanner?AC.createStereoPanner():AC.createGain();if(pan.pan)pan.pan.value=Math.random()*1.6-.8;pan.connect(sfx);
+ const esp=Math.random()<.75?aveAtual:Object.keys(AVES)[Math.floor(Math.random()*7)];AVES[esp](AC.currentTime+.02,pan)}
+function birds(){if(AC&&started&&!muted)chirp();setTimeout(birds,(mataF>.5?1600:2600)+Math.random()*3500)}
 function tone(freqs,gap,type){if(!AC)return;const t=AC.currentTime;freqs.forEach((f,i)=>{const o=AC.createOscillator(),g=AC.createGain(),s=t+i*gap;o.type=type;o.frequency.value=f;g.gain.setValueAtTime(0,s);g.gain.linearRampToValueAtTime(.16,s+.015);g.gain.exponentialRampToValueAtTime(.001,s+.35);o.connect(g).connect(sfx);o.start(s);o.stop(s+.4)})}
 function step(){if(!AC)return;const t=AC.currentTime,s=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain();s.buffer=noiseBuf;f.type='lowpass';f.frequency.value=(mataF>.5?380:520)+Math.random()*300;g.gain.setValueAtTime(.16,t);g.gain.exponentialRampToValueAtTime(.001,t+.12);s.connect(f).connect(g).connect(sfx);s.start(t,Math.random()*1.5,.13)}
 
