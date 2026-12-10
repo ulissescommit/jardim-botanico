@@ -72,5 +72,6 @@ async function atualizar(){const p=new URLSearchParams();const c=$('#cod').value
  $('#turmas').innerHTML=r.turmas.length?`<table><thead><tr><th class="n">#</th><th>Turma</th><th class="n">Alunos</th><th class="n">Média</th></tr></thead><tbody>${r.turmas.slice(0,10).map((t,i)=>`<tr><td class="n">${i+1}</td><td>${esc(turma(t))}<br><small style="opacity:.7">${esc(t.escola)}</small></td><td class="n">${t.alunos}</td><td class="pt">${t.media}</td></tr>`).join('')}</tbody></table>`:'<p class="vazio">Sem turmas ainda.</p>'}
 $('#esc').onchange=atualizar;$('#cod').oninput=()=>{const c=$('#cod').value.trim();if(c.length===6||!c)atualizar()};
 atualizar();setInterval(atualizar,15000);
+try{fetch('/api/evento',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tipo:'ranking',pagina:'ranking'})}).catch(()=>{})}catch(e){}
 </script>
 </body></html>

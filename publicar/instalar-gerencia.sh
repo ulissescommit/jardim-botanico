@@ -12,6 +12,10 @@ if [[ ! -s $DADOS/senha-admin.txt ]]; then
   openssl rand -base64 18 | tr -d '/+=' | cut -c1-16 > "$DADOS/senha-admin.txt"
   chown jardimapi:jardimapi "$DADOS/senha-admin.txt"; chmod 600 "$DADOS/senha-admin.txt"
 fi
+if [[ ! -s $DADOS/token-elk.txt ]]; then
+  openssl rand -hex 32 > "$DADOS/token-elk.txt"
+  chown jardimapi:jardimapi "$DADOS/token-elk.txt"; chmod 600 "$DADOS/token-elk.txt"
+fi
 cat > /etc/systemd/system/jardim-api.service <<UNIT
 [Unit]
 Description=API do Jardim Botanico (escolas, alunos, ranking)
@@ -24,6 +28,7 @@ Environment=JARDIM_DB=$DADOS/jardim.db
 Environment=JARDIM_SENHA_FILE=$DADOS/senha-admin.txt
 Environment=JARDIM_PORTA=$PORTA
 Environment=JARDIM_USUARIOS=$DADOS/usuarios.txt
+Environment=JARDIM_TOKEN_ELK=$DADOS/token-elk.txt
 ExecStart=/usr/bin/python3 $APP/servidor.py
 Restart=on-failure
 NoNewPrivileges=yes
@@ -68,9 +73,8 @@ done
 if [[ -n ${SIMULAR:-} ]]; then
   runuser -u jardimapi -- env JARDIM_USUARIOS=$DADOS/usuarios.txt JARDIM_DB=$DADOS/jardim.db JARDIM_SENHA_FILE=$DADOS/senha-admin.txt python3 $APP/servidor.py "$SIMULAR"
 fi
+if [[ -n ${ELK:-} ]]; then echo "TOKENELK=$(cat $DADOS/token-elk.txt)"; fi
 if [[ -n ${NOVO_USUARIO:-} ]]; then
   runuser -u jardimapi -- env JARDIM_USUARIOS=$DADOS/usuarios.txt JARDIM_DB=$DADOS/jardim.db JARDIM_SENHA_FILE=$DADOS/senha-admin.txt python3 $APP/servidor.py --novo-usuario "$NOVO_USUARIO"
   echo "==> usuario $NOVO_USUARIO criado (senha nova de 40 caracteres)"
-else
-  echo "SENHAGERENCIA=$(cat $DADOS/senha-admin.txt)"
 fi

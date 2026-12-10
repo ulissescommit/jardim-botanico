@@ -19,6 +19,7 @@ DB = os.environ.get('JARDIM_DB', 'jardim.db')
 SENHA_FILE = os.environ.get('JARDIM_SENHA_FILE', 'senha-admin.txt')
 PORTA = int(os.environ.get('JARDIM_PORTA', '8095'))
 USERS_FILE = os.environ.get('JARDIM_USUARIOS', 'usuarios.txt')
+TOKEN_ELK_FILE = os.environ.get('JARDIM_TOKEN_ELK', 'token-elk.txt')
 LIM = {'quiz': 120, 'fotos': 17, 'sementes': 24, 'estacoes': 12}
 PESO = {'quiz': 1, 'fotos': 5, 'sementes': 2, 'estacoes': 3}
 MAXPTS = sum(LIM[k] * PESO[k] for k in LIM)
@@ -44,6 +45,9 @@ CREATE TABLE IF NOT EXISTS alunos(
 CREATE INDEX IF NOT EXISTS ix_alunos_visita ON alunos(visita_id);
 CREATE INDEX IF NOT EXISTS ix_alunos_pts ON alunos(pontuacao DESC);
 CREATE INDEX IF NOT EXISTS ix_visitas_escola ON visitas(escola_id);
+CREATE TABLE IF NOT EXISTS eventos(
+  id INTEGER PRIMARY KEY, ts TEXT NOT NULL, tipo TEXT NOT NULL, pagina TEXT DEFAULT '',
+  dispositivo TEXT DEFAULT '', navegador TEXT DEFAULT '', visitante TEXT DEFAULT '', codigo TEXT DEFAULT '');
 """)
 
 def agora(): return datetime.now().isoformat(timespec='seconds')
@@ -83,8 +87,6 @@ def usuarios():
 
 def confere(usuario, senha):
     usuario = (usuario or '').strip().lower()
-    if usuario in ('', 'admin'):
-        return 'admin' if hmac.compare_digest(senha.encode(), senha_admin().encode()) else None
     h = usuarios().get(usuario)
     if not h:
         hash_senha(senha); return None
@@ -100,10 +102,24 @@ def admin_ok(tok):
     try:
         corpo, sig = tok.rsplit('.', 1); exp, usuario = corpo.split('.', 1)
         ok = int(exp) > time.time() and hmac.compare_digest(sig, hmac.new(SEGREDO, corpo.encode(), 'sha256').hexdigest())
-        return ok and (usuario == 'admin' or usuario in usuarios())
+        return ok and usuario in usuarios()
     except Exception: return False
 
 falhas = {}
+TIPOS_EV = {'abrir', 'jogar', 'completo', 'turma', 'ranking', 'foto', 'quiz'}
+ritmo = {}
+def visitante(ip):
+    sal = hashlib.sha256((date.today().isoformat() + ':' + senha_admin()).encode()).digest()
+    return hmac.new(sal, ip.encode(), 'sha256').hexdigest()[:16]
+def navegador(ua):
+    ua = ua or ''
+    disp = 'celular' if re.search(r'Mobi|Android|iPhone', ua) else ('tablet' if 'iPad' in ua else 'computador')
+    nav = next((n for k, n in (('Edg/', 'Edge'), ('OPR/', 'Opera'), ('SamsungBrowser', 'Samsung'), ('Firefox/', 'Firefox'), ('Chrome/', 'Chrome'), ('Safari/', 'Safari')) if k in ua), 'outro')
+    return disp, nav
+def token_elk():
+    try:
+        with open(TOKEN_ELK_FILE) as f: return f.read().strip()
+    except FileNotFoundError: return ''
 def bloqueado(ip):
     agora_t = time.time(); f = [t for t in falhas.get(ip, []) if agora_t - t < 900]; falhas[ip] = f
     return len(f) >= 10
@@ -196,6 +212,8 @@ class H(BaseHTTPRequestHandler):
                 return self.visita_publica(txt(p[8:], 8).upper())
             if m == 'POST' and p == '/entrar': return self.entrar()
             if m == 'POST' and p == '/progresso': return self.progresso()
+            if m == 'POST' and p == '/evento': return self.evento()
+            if m == 'GET' and p == '/elk/export': return self.export_elk(qs)
             if m == 'GET' and p == '/saude': return self.out(200, {'ok': True})
             return self.erro(404, 'não encontrado')
         except (ValueError, json.JSONDecodeError) as e:
@@ -253,6 +271,36 @@ class H(BaseHTTPRequestHandler):
         pos = q('SELECT COUNT(*)+1 n FROM alunos a JOIN visitas v ON v.id=a.visita_id WHERE v.codigo=? AND a.pontuacao>?',
                 (a['codigo'], novo['pontuacao']), True)['n']
         return self.out(200, {'pontuacao': novo['pontuacao'], 'posicao_turma': pos, 'max': MAXPTS})
+
+    def evento(self):
+        d = self.corpo(); tipo = txt(d.get('tipo'), 20)
+        if tipo not in TIPOS_EV: raise ValueError('tipo inválido')
+        vis = visitante(self.ip()); agora_t = time.time()
+        r = [t for t in ritmo.get(vis, []) if agora_t - t < 60]
+        if len(r) >= 60: return self.out(429, {'erro': 'devagar'})
+        r.append(agora_t); ritmo[vis] = r
+        if len(ritmo) > 5000: ritmo.clear()
+        disp, nav = navegador(self.headers.get('User-Agent'))
+        x('INSERT INTO eventos(ts,tipo,pagina,dispositivo,navegador,visitante,codigo) VALUES(?,?,?,?,?,?,?)',
+          (datetime.now().astimezone().isoformat(timespec='seconds'), tipo, txt(d.get('pagina'), 40), disp, nav, vis, txt(d.get('codigo'), 8).upper()))
+        return self.out(200, {'ok': True})
+
+    def export_elk(self, qs):
+        tk = (self.headers.get('Authorization') or '').removeprefix('Bearer ').strip()
+        ref = token_elk()
+        if not ref or not hmac.compare_digest(tk, ref): return self.erro(401, 'token inválido')
+        desde = int(qs['desde']) if qs.get('desde', '').isdigit() else 0
+        ev = q('SELECT * FROM eventos WHERE id>? ORDER BY id LIMIT 5000', (desde,))
+        al = q('''SELECT a.id,a.nome,a.quiz,a.fotos,a.sementes,a.estacoes,a.pontuacao,a.ultimo,a.criado_em,(a.token IS NOT NULL) entrou,
+          v.id visita_id,v.codigo,v.data data_visita,v.serie,v.turma,v.aberta,e.id escola_id,e.nome escola,e.cidade,e.rede
+          FROM alunos a JOIN visitas v ON v.id=a.visita_id JOIN escolas e ON e.id=v.escola_id''')
+        tz = datetime.now().astimezone().strftime('%z'); tz = tz[:3] + ':' + tz[3:]
+        for a in al:
+            a['aluno'] = apelido(a.pop('nome')); a['entrou'] = bool(a['entrou']); a['aberta'] = bool(a['aberta'])
+            for k in ('ultimo', 'criado_em'):
+                if a[k]: a[k] += tz
+        return self.out(200, {'gerado_em': datetime.now().astimezone().isoformat(timespec='seconds'), 'max_pontos': MAXPTS,
+                              'eventos': ev, 'alunos': al, 'ultimo_evento': ev[-1]['id'] if ev else desde})
 
     # ---------- gerência ----------
     def login(self):

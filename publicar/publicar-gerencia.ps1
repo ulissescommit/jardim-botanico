@@ -16,11 +16,6 @@ foreach ($l in $saida) {
   elseif ($t -match '^SENHAGERENCIA=(.+)$') { $senha = $Matches[1] }
   else { Write-Host $l }
 }
-if ($senha) {
-  $arq = Join-Path $PSScriptRoot 'senha-gerencia.txt'
-  "Gerencia: $url/gerencia/`r`nRanking: $url/ranking/`r`nSenha: $senha" | Set-Content -Encoding UTF8 $arq
-  Write-Host "`nSenha da gerencia: $senha  (salva em $arq)" -ForegroundColor Yellow
-}
 if (-not $ok) { Write-Host "`nAlgo falhou. Confira a mensagem acima." -ForegroundColor Red; Read-Host 'Enter para fechar'; exit 1 }
 Write-Host "`nPronto! Gerencia em $url/gerencia/ e ranking em $url/ranking/" -ForegroundColor Green
 Start-Process "$url/gerencia/"
