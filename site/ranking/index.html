@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ranking · Jardim Botânico do Recife — o jogo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Nunito+Sans:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--mata:#17301f;--sol:#f08a3c;--creme:#fff4d6;--tinta:#13231a}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;min-height:100vh;color:var(--creme);font:16px/1.45 'Nunito Sans',system-ui,sans-serif;background:linear-gradient(180deg,#33507a 0%,#b9727a 30%,#f0a05c 52%,#24452d 52.2%,var(--mata) 100%) fixed}
+header{padding:28px max(4vw,18px) 10px;display:flex;align-items:flex-end;gap:20px;flex-wrap:wrap}
+h1{font:400 clamp(28px,5vw,56px)/.95 Bungee,Impact,sans-serif;margin:0;text-shadow:0 4px 0 #0c1a10}
+h1 small{display:block;font:800 14px 'Nunito Sans';letter-spacing:.14em;text-transform:uppercase;text-shadow:none;opacity:.9;margin-bottom:6px}
+.ctl{margin-left:auto;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+select,input,a.btn{font:800 15px 'Nunito Sans',sans-serif;min-height:42px;padding:0 12px;border-radius:12px;border:2px solid rgba(255,244,214,.4);background:rgba(14,26,17,.8);color:var(--creme);text-decoration:none;display:inline-flex;align-items:center}
+input{width:9em;text-transform:uppercase;letter-spacing:.1em}
+main{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:20px;padding:10px max(4vw,18px) 30px}
+@media (max-width:900px){main{grid-template-columns:1fr}}
+.quadro{background:rgba(14,26,17,.86);border:2px solid rgba(255,244,214,.2);border-radius:18px;padding:18px;backdrop-filter:blur(6px)}
+.quadro h2{font:400 18px Bungee,Impact,sans-serif;margin:0 0 12px;color:var(--sol)}
+.podio{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px}
+.podio div{background:var(--creme);color:var(--tinta);border-radius:14px;padding:14px;text-align:center}
+.podio b{display:block;font:400 34px/1 Bungee,Impact,sans-serif;color:var(--sol)}
+.podio strong{display:block;font-size:20px;margin:6px 0 2px}
+.podio span{font-size:13px;font-weight:700;opacity:.8}
+.podio .p1{transform:translateY(-6px);box-shadow:0 0 0 4px var(--sol)}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:.08em;opacity:.7;padding:6px 8px;border-bottom:1px solid rgba(255,244,214,.2)}
+td{padding:8px;border-bottom:1px solid rgba(255,244,214,.1);font-weight:700}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+td.pt{font:400 18px Bungee,Impact,sans-serif;color:var(--sol);text-align:right}
+.vazio{opacity:.75;text-align:center;padding:24px}
+footer{padding:0 max(4vw,18px) 24px;font-size:13px;opacity:.8}
+.novo td{animation:brilho 2.5s}@keyframes brilho{from{background:rgba(240,138,60,.45)}to{background:transparent}}
+@media (prefers-reduced-motion:reduce){.novo td{animation:none}}
+</style></head><body>
+<header>
+  <h1><small>Jardim Botânico do Recife · o jogo</small>Ranking</h1>
+  <div class="ctl">
+    <select id="esc" aria-label="Escola"><option value="">Todas as escolas</option></select>
+    <input id="cod" placeholder="Código" maxlength="6" aria-label="Código da turma">
+    <a class="btn" href="/">Jogar</a>
+  </div>
+</header>
+<main>
+  <section class="quadro"><h2 id="tit">Alunos</h2><div class="podio" id="podio"></div><div id="lista"></div></section>
+  <div style="display:flex;flex-direction:column;gap:20px">
+    <section class="quadro"><h2>Escolas</h2><div id="escolas"></div></section>
+    <section class="quadro"><h2>Turmas</h2><div id="turmas"></div></section>
+  </div>
+</main>
+<footer id="rod">Atualiza sozinho a cada 15 segundos. Pontos: quiz + 5 por foto + 2 por semente + 3 por ponto do jardim visitado. Mostramos só o primeiro nome e a inicial do sobrenome.</footer>
+<script>
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const turma=x=>[x.serie,x.turma].filter(Boolean).join(' ');
+const qs=new URLSearchParams(location.search);$('#cod').value=qs.get('turma')||'';
+let antes=new Map(),escCarregadas=false;
+async function atualizar(){const p=new URLSearchParams();const c=$('#cod').value.trim().toUpperCase();
+ if(c.length===6)p.set('visita',c);if($('#esc').value)p.set('escola',$('#esc').value);
+ let r;try{r=await fetch('/api/ranking?'+p).then(r=>r.json())}catch(e){return}
+ if(!escCarregadas&&!p.toString()){escCarregadas=true;$('#esc').insertAdjacentHTML('beforeend',r.escolas.map(e=>`<option value="${e.id}">${esc(e.nome)}</option>`).join(''))}
+ $('#tit').textContent=c.length===6&&r.turmas[0]?'Turma '+turma(r.turmas[0])+' · '+r.turmas[0].escola:'Alunos';
+ const a=r.alunos;
+ $('#podio').innerHTML=a.slice(0,3).map((x,i)=>`<div class="p${i+1}"><b>${i+1}º</b><strong>${esc(x.apelido)}</strong><span>${esc(x.escola)}<br>${esc(turma(x))} · ${x.pontuacao} pts</span></div>`).join('');
+ const agora=new Map();
+ $('#lista').innerHTML=a.length>3?`<table><thead><tr><th class="n">#</th><th>Aluno</th><th>Escola</th><th>Turma</th><th class="n">Pontos</th></tr></thead><tbody>${a.slice(3,30).map(x=>{const k=x.apelido+x.escola+turma(x);agora.set(k,x.pontuacao);
+   return`<tr class="${antes.size&&antes.get(k)!==x.pontuacao?'novo':''}"><td class="n">${x.pos}</td><td>${esc(x.apelido)}</td><td>${esc(x.escola)}</td><td>${esc(turma(x))}</td><td class="pt">${x.pontuacao}</td></tr>`}).join('')}</tbody></table>`
+  :(a.length?'':'<p class="vazio">Ainda ninguém pontuou. Entre no jogo com o código da turma!</p>');
+ antes=agora;
+ $('#escolas').innerHTML=r.escolas.length?`<table><thead><tr><th class="n">#</th><th>Escola</th><th class="n">Alunos</th><th class="n">Média</th></tr></thead><tbody>${r.escolas.map((e,i)=>`<tr><td class="n">${i+1}</td><td>${esc(e.nome)}</td><td class="n">${e.alunos}</td><td class="pt">${e.media}</td></tr>`).join('')}</tbody></table>`:'<p class="vazio">Sem escolas ainda.</p>';
+ $('#turmas').innerHTML=r.turmas.length?`<table><thead><tr><th class="n">#</th><th>Turma</th><th class="n">Alunos</th><th class="n">Média</th></tr></thead><tbody>${r.turmas.slice(0,10).map((t,i)=>`<tr><td class="n">${i+1}</td><td>${esc(turma(t))}<br><small style="opacity:.7">${esc(t.escola)}</small></td><td class="n">${t.alunos}</td><td class="pt">${t.media}</td></tr>`).join('')}</tbody></table>`:'<p class="vazio">Sem turmas ainda.</p>'}
+$('#esc').onchange=atualizar;$('#cod').oninput=()=>{const c=$('#cod').value.trim();if(c.length===6||!c)atualizar()};
+atualizar();setInterval(atualizar,15000);
+</script>
+</body></html>

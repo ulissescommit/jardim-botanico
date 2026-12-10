@@ -33,6 +33,18 @@ Jogo 3D de navegador (three.js) para explorar o Jardim Botânico do Recife.
 
 Servidor: contabo1 (AlmaLinux 10). O Caddy atende a porta 443, e o bloco do site fica entre os marcadores `# jardim-botanico inicio` e `fim` no `/etc/caddy/Caddyfile`.
 
+## Gerência de escolas e ranking
+
+| Endereço | Para quê |
+|---|---|
+| `/gerencia/` | Equipe do parque (com senha): cadastra escolas, visitas e alunos, vê pontuação e baixa planilha CSV |
+| `/ranking/` | Ranking público (serve de telão): alunos, turmas e escolas, atualiza a cada 15 s |
+| `/api/` | API em Python (só biblioteca padrão) + SQLite, em `api/servidor.py`, atrás do Caddy |
+
+Cada visita recebe um código de 6 letras. No jogo, o aluno toca em **Vim com a escola**, digita o código e escolhe o nome (ou se cadastra). Pontos: quiz (até 120) + 5 por foto + 2 por semente + 3 por ponto visitado (máx. 289). O ranking público mostra só o primeiro nome e a inicial do sobrenome.
+
+Instalação no servidor: `publicar/instalar-gerencia.sh` (cria o serviço `jardim-api`, a senha da gerência em `/var/lib/jardim-api/senha-admin.txt` e o bloco do Caddy).
+
 ## Licença
 
 O código está sob a [licença MIT](LICENSE).

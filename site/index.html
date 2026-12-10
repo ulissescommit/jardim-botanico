@@ -37,6 +37,18 @@ h1 span{display:block}
 .row{display:flex;flex-wrap:wrap;gap:14px;align-items:center}
 #play{background:var(--sol);color:#1b1206;font-size:18px;min-height:56px;padding:0 30px;box-shadow:0 5px 0 #8a3d12}
 #play:active{transform:translateY(3px);box-shadow:0 2px 0 #8a3d12}
+#escolaBtn{background:transparent;color:var(--creme);border:2px solid rgba(255,244,214,.7);min-height:56px;font-size:16px}
+#escola{position:relative;margin:14px 0 0;max-width:640px;background:rgba(14,26,17,.88);border:2px solid rgba(255,244,214,.25);border-radius:16px;padding:16px;backdrop-filter:blur(6px)}
+#escola h3{margin:0 0 6px;font:400 17px Bungee,Impact,sans-serif;color:var(--sol)}
+#escola p{margin:6px 0;font-size:14px}
+#escola .linha{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#escola input{font:800 18px 'Nunito Sans',sans-serif;min-height:44px;padding:0 12px;border-radius:12px;border:2px solid rgba(255,244,214,.4);background:rgba(255,244,214,.08);color:var(--creme);flex:1;min-width:150px}
+#escCod{text-transform:uppercase;letter-spacing:.18em;max-width:200px}
+#escNomes{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;max-height:150px;overflow:auto}
+#escNomes button{min-height:38px;font-size:14px;padding:0 12px}
+#escola .erro{color:#ffb39a;font-weight:800}
+#escola .quem{font-size:16px}#escola .quem b{color:var(--sol)}
+#escola button.leve{background:transparent;color:var(--creme);border:2px solid rgba(255,244,214,.4);min-height:38px;font-size:14px}
 #play:disabled{opacity:.7;cursor:progress}
 .status{margin:0;font-size:15px;opacity:.9}
 .ctl{font-size:14px;opacity:.85;margin:16px 0 0}
@@ -56,7 +68,15 @@ h1 span{display:block}
     <h1><span>Jardim</span><span>Botânico</span></h1>
     <p class="do">do Recife</p>
     <p class="lead">Enquanto a próxima trilha guiada não abre vaga, explore a versão em 3D. Ande pelas trilhas, encontre os 12 pontos, junte as 24 sementes da mata e fotografe as plantas e bichos e acerte o quiz de cada ponto para somar pontos.</p>
-    <div class="row"><button id="play" disabled>Carregando…</button><p id="status" class="status">Baixando o motor 3D…</p></div>
+    <div class="row"><button id="play" disabled>Carregando…</button><button id="escolaBtn" hidden>Vim com a escola</button><p id="status" class="status">Baixando o motor 3D…</p></div>
+    <div id="escola" hidden aria-live="polite">
+      <div id="escPasso1"><h3>Vim com a escola</h3><p>Digite o código de 6 letras que o professor recebeu. Seus pontos entram no ranking da turma.</p>
+        <form class="linha" id="escForm"><input id="escCod" maxlength="6" autocomplete="off" placeholder="CÓDIGO" aria-label="Código da turma"><button>Continuar</button><button type="button" class="leve" id="escFecha">Agora não</button></form></div>
+      <div id="escPasso2" hidden><h3 id="escTurma"></h3><p>Toque no seu nome:</p><div id="escNomes"></div>
+        <form class="linha" id="escNovo"><input id="escNome" maxlength="60" placeholder="Não estou na lista: nome e sobrenome" aria-label="Seu nome"><button>Sou eu</button></form></div>
+      <div id="escPronto" hidden><p class="quem">Jogando como <b id="escQuem"></b><br><span id="escOnde"></span></p><div class="linha"><button type="button" class="leve" id="escTroca">Trocar</button><a href="/ranking/" target="_blank" rel="noopener" style="color:var(--sol);font-weight:800">Ver ranking</a></div></div>
+      <p class="erro" id="escErro" hidden></p>
+    </div>
     <p class="ctl" id="ctl">Teclado: WASD ou setas para andar, Shift para correr, arraste o mouse para girar a câmera, roda para zoom, F fotografa, C abre a caderneta. No celular: joystick do lado esquerdo, arraste do lado direito.</p>
   </div>
   <p class="credit">Projeto independente, sem vínculo com a Prefeitura do Recife. Textos das coleções baseados no site oficial do Jardim Botânico do Recife. Sons gerados no próprio navegador. Funciona melhor com fones.</p>
@@ -102,7 +122,7 @@ h1 span{display:block}
 #knob{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:var(--creme);opacity:.9}
 </style>
 <div id="hud" hidden>
-  <div class="chips"><span class="chip">Coleções <b id="cFound">0/12</b></span><span class="chip">Sementes <b id="cSeed">0/24</b></span><span class="chip">Fotos <b id="cFoto">0/17</b></span><span class="chip">Pontos <b id="cPts">0/120</b></span></div>
+  <div class="chips"><span class="chip">Coleções <b id="cFound">0/12</b></span><span class="chip">Sementes <b id="cSeed">0/24</b></span><span class="chip">Fotos <b id="cFoto">0/17</b></span><span class="chip">Pontos <b id="cPts">0/120</b></span><span class="chip" id="cEsc" hidden>Turma <b id="cEscB"></b></span></div>
   <canvas id="map" width="300" height="300" aria-label="Minimapa"></canvas>
   <div class="btns"><button id="bAlbum">Álbum de fotos</button><button id="bBook">Caderneta</button><button id="bSound">Som ligado</button></div>
   <p id="zone"></p>
@@ -154,8 +174,38 @@ h1 span{display:block}
 </style>
 <aside id="card" class="panel" hidden aria-live="polite"><p class="n" id="cardN"></p><div id="cardG" class="gal"></div><h2 id="cardT"></h2><p class="s" id="cardS"></p><p class="t" id="cardP"></p><div id="cardQ" class="quiz"></div><button id="cardX">Continuar</button></aside>
 <aside id="book" class="panel" hidden><h2>Caderneta de campo</h2><p style="margin:0">As coleções que você já visitou. Os feixes de luz no jardim marcam as que faltam.</p><ol id="bookL"></ol><details><summary>Créditos das fotos reais</summary><ul id="cred"></ul></details><button id="bookX">Fechar</button></aside>
-<section id="end" hidden><div class="panel"><h2>Caderneta completa</h2><p id="endS"></p><p>Agora vá ver de verdade: Rodovia BR-232, km 7,5, Curado, Recife. Em geral abre de terça a domingo, das 9h às 15h30, com entrada gratuita. A trilha da mata é guiada e precisa de agendamento. Confira tudo no <a href="https://jardimbotanico.recife.pe.gov.br" target="_blank" rel="noopener">site oficial</a> antes de ir.</p><div class="row" style="margin-top:14px"><button id="endX">Continuar explorando</button></div></div></section>
+<section id="end" hidden><div class="panel"><h2>Caderneta completa</h2><p id="endS"></p><p>Agora vá ver de verdade: Rodovia BR-232, km 7,5, Curado, Recife. Em geral abre de terça a domingo, das 9h às 15h30, com entrada gratuita. A trilha da mata é guiada e precisa de agendamento. Confira tudo no <a href="https://jardimbotanico.recife.pe.gov.br" target="_blank" rel="noopener">site oficial</a> antes de ir.</p><div class="row" style="margin-top:14px"><button id="endX">Continuar explorando</button><a id="endRank" href="/ranking/" target="_blank" rel="noopener" hidden>Ver o ranking da turma</a></div></div></section>
 
+<script>
+/* ---------- escola: código da turma, nome do aluno e envio de pontos ---------- */
+(()=>{const $=s=>document.querySelector(s),EK='jbr-escola-v1';
+ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ let ses=null;try{ses=JSON.parse(localStorage.getItem(EK)||'null')}catch(e){}
+ let cod='',ult='',envT=0,pend=null;
+ const box=$('#escola'),err=t=>{$('#escErro').textContent=t||'';$('#escErro').hidden=!t};
+ const passo=n=>{['escPasso1','escPasso2','escPronto'].forEach(i=>$('#'+i).hidden=i!==n);err()};
+ async function api(p,b){const r=await fetch('/api'+p,b?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}:{});let j={};try{j=await r.json()}catch(e){}if(!r.ok)throw Object.assign(new Error(j.erro||'Sem conexão com o servidor'),{status:r.status});return j}
+ function mostrarSes(){const t=[ses.serie,ses.turma].filter(Boolean).join(' ');$('#escQuem').textContent=ses.apelido;$('#escOnde').textContent=ses.escola+(t?' · '+t:'');
+  $('#cEsc').hidden=false;$('#cEscB').textContent=ses.apelido+(ses.pos?' · '+ses.pos+'º':'');$('#escolaBtn').textContent=ses.apelido+' · '+(t||'turma');
+  const rk='/ranking/?turma='+encodeURIComponent(ses.codigo);document.querySelectorAll('#escPronto a,#endRank').forEach(a=>{a.href=rk;a.hidden=false});passo('escPronto')}
+ function salvar(j){ses={token:j.token,apelido:j.apelido,escola:j.escola,turma:j.turma,serie:j.serie,codigo:j.codigo};try{localStorage.setItem(EK,JSON.stringify(ses))}catch(e){}mostrarSes();if(pend)enviar(true)}
+ async function entrar(b){try{salvar(await api('/entrar',Object.assign({codigo:cod},b)))}catch(e){err(e.message)}}
+ $('#escolaBtn').onclick=()=>{box.hidden=!box.hidden;if(!box.hidden){if(ses)mostrarSes();else{passo('escPasso1');$('#escCod').focus()}}};
+ $('#escFecha').onclick=()=>box.hidden=true;
+ $('#escTroca').onclick=()=>{passo('escPasso1');$('#escCod').value=ses?ses.codigo:'';$('#escCod').focus()};
+ $('#escForm').onsubmit=async e=>{e.preventDefault();cod=$('#escCod').value.trim().toUpperCase();if(cod.length!==6)return err('O código tem 6 letras ou números.');
+  try{const v=await api('/visita/'+encodeURIComponent(cod));if(!v.aberta)return err('Esta visita já foi encerrada.');
+   $('#escTurma').textContent=v.escola+' · '+[v.serie,v.turma].filter(Boolean).join(' ');
+   $('#escNomes').innerHTML=v.alunos.map(a=>`<button type="button" data-id="${a.id}">${esc(a.apelido)}</button>`).join('')||'<p>Ninguém cadastrado ainda. Escreva seu nome abaixo.</p>';
+   $('#escNomes').querySelectorAll('button').forEach(b=>b.onclick=()=>entrar({aluno_id:+b.dataset.id}));passo('escPasso2');$('#escNome').value=''}catch(e){err(e.status===404?'Código não encontrado. Confira com o professor.':e.message)}};
+ $('#escNovo').onsubmit=e=>{e.preventDefault();const n=$('#escNome').value.trim();if(n.length<2)return err('Escreva seu nome.');entrar({nome:n})};
+ async function enviar(agora){if(!ses||!pend)return;const d=pend;pend=null;
+  try{const r=await api('/progresso',Object.assign({token:ses.token},d));ses.pos=r.posicao_turma;try{localStorage.setItem(EK,JSON.stringify(ses))}catch(e){}$('#cEscB').textContent=ses.apelido+' · '+r.posicao_turma+'º · '+r.pontuacao+' pts'}
+  catch(e){if(e.status===401||e.status===403){$('#cEscB').textContent=e.status===403?'visita encerrada':'entre de novo';if(e.status===401){ses=null;try{localStorage.removeItem(EK)}catch(_){}}}else{pend=pend||d;setTimeout(()=>enviar(),15000)}}}
+ window.jbrProgresso=d=>{const k=JSON.stringify(d);if(k===ult)return;ult=k;pend=d;if(!ses)return;clearTimeout(envT);envT=setTimeout(enviar,1500)};
+ fetch('/api/saude').then(r=>r.ok&&r.json()).then(j=>{if(j&&j.ok){$('#escolaBtn').hidden=false;if(ses)mostrarSes(),box.hidden=true}}).catch(()=>{});
+})();
+</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 {
@@ -609,7 +659,7 @@ const hud=$('#hud'),card=$('#card'),book=$('#book'),endEl=$('#end'),zoneEl=$('#z
 const found=new Set();let seeds=0,started=false,ended=false,cardT=0;
 const touch=matchMedia('(pointer:coarse)').matches;
 if(touch)$('#ctl').textContent='No celular: joystick do lado esquerdo da tela, arraste do lado direito para girar a câmera. Com teclado: WASD ou setas, Shift corre, C abre a caderneta.';
-function updHud(){$('#cPts').textContent=pontos()+'/'+Object.keys(QUIZ).length*10;$('#cFoto').textContent=nFotos()+'/'+FOTOS.length;$('#cFound').textContent=found.size+'/'+ST.length;$('#cSeed').textContent=seeds+'/'+SEEDS.length}
+function updHud(){$('#cPts').textContent=pontos()+'/'+Object.keys(QUIZ).length*10;$('#cFoto').textContent=nFotos()+'/'+FOTOS.length;$('#cFound').textContent=found.size+'/'+ST.length;$('#cSeed').textContent=seeds+'/'+SEEDS.length;if(window.jbrProgresso&&started)jbrProgresso({quiz:pontos(),fotos:nFotos(),sementes:seeds,estacoes:found.size})}
 let cardSt=null;
 function showCard(s){cardSt=s;renderQuiz(s.id);$('#cardG').innerHTML=figs(s.id,s.nome);$('#cardG').scrollLeft=0;$('#cardN').textContent='Coleção '+found.size+' de '+ST.length;$('#cardT').textContent=s.nome;$('#cardS').textContent=s.sub;$('#cardP').textContent=s.txt;card.style.setProperty('--c',s.cor);card.hidden=false;clearTimeout(cardT)}
 function renderBook(){$('#bookL').innerHTML=ST.map(s=>{const ok=found.has(s.id);const im=ok&&REAL[s.id]?REAL[s.id][0]:null;return`<li class="${ok?'ok':''}" style="--c:${s.cor}"><b>${s.nome}</b>${im?`<img src="${esc(im.src)}" alt="" loading="lazy">`:''}<span>${ok?s.txt:'Ainda não encontrado. Procure o feixe de luz '+'no jardim.'}</span></li>`}).join('')}

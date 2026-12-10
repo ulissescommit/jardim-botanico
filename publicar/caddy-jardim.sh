@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Publica o jogo Jardim Botanico via Caddy (HTTPS automatico) em jardim.161-97-112-52.sslip.io, aberto (sem senha).
+# Publica o jogo Jardim Botanico via Caddy (HTTPS automatico), aberto; /api vai para a API local (porta 8095).
 set -euo pipefail
 SITE=jardim.161-97-112-52.sslip.io
 CF=/etc/caddy/Caddyfile
@@ -21,8 +21,13 @@ $SITE, jardim.olimposec.com, jardimbotanicopernambuco.com, www.jardimbotanicoper
 		X-Content-Type-Options nosniff
 	}
 	encode gzip
-	root * $PASTA
-	file_server
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8095
+	}
+	handle {
+		root * $PASTA
+		file_server
+	}
 }
 # jardim-botanico fim
 BLOCO

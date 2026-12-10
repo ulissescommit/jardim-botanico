@@ -1,0 +1,344 @@
+#!/usr/bin/env python3
+"""API do Jardim Botânico: escolas, visitas, alunos, pontuação e ranking.
+
+Só biblioteca padrão (http.server + sqlite3). Roda atrás do Caddy em /api.
+Variáveis de ambiente:
+  JARDIM_DB         caminho do banco (padrão ./jardim.db)
+  JARDIM_SENHA_FILE arquivo com a senha da gerência (padrão ./senha-admin.txt)
+  JARDIM_PORTA      porta local (padrão 8095)
+"""
+import csv, hashlib, hmac, io, json, os, re, secrets, sqlite3, string, threading, time, unicodedata
+from datetime import date, datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse, parse_qs
+
+DB = os.environ.get('JARDIM_DB', 'jardim.db')
+SENHA_FILE = os.environ.get('JARDIM_SENHA_FILE', 'senha-admin.txt')
+PORTA = int(os.environ.get('JARDIM_PORTA', '8095'))
+LIM = {'quiz': 120, 'fotos': 17, 'sementes': 24, 'estacoes': 12}
+PESO = {'quiz': 1, 'fotos': 5, 'sementes': 2, 'estacoes': 3}
+MAXPTS = sum(LIM[k] * PESO[k] for k in LIM)
+SESS_H = 12
+
+lock = threading.Lock()
+con = sqlite3.connect(DB, check_same_thread=False)
+con.row_factory = sqlite3.Row
+con.executescript("""
+PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;
+CREATE TABLE IF NOT EXISTS escolas(
+  id INTEGER PRIMARY KEY, nome TEXT NOT NULL, cidade TEXT DEFAULT '', rede TEXT DEFAULT '',
+  contato TEXT DEFAULT '', telefone TEXT DEFAULT '', email TEXT DEFAULT '', criado_em TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS visitas(
+  id INTEGER PRIMARY KEY, escola_id INTEGER NOT NULL REFERENCES escolas(id) ON DELETE CASCADE,
+  data TEXT NOT NULL, turma TEXT DEFAULT '', serie TEXT DEFAULT '', professor TEXT DEFAULT '',
+  codigo TEXT UNIQUE NOT NULL, aberta INTEGER DEFAULT 1, criado_em TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS alunos(
+  id INTEGER PRIMARY KEY, visita_id INTEGER NOT NULL REFERENCES visitas(id) ON DELETE CASCADE,
+  nome TEXT NOT NULL, token TEXT UNIQUE, quiz INTEGER DEFAULT 0, fotos INTEGER DEFAULT 0,
+  sementes INTEGER DEFAULT 0, estacoes INTEGER DEFAULT 0, pontuacao INTEGER DEFAULT 0,
+  ultimo TEXT, criado_em TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_alunos_visita ON alunos(visita_id);
+CREATE INDEX IF NOT EXISTS ix_alunos_pts ON alunos(pontuacao DESC);
+CREATE INDEX IF NOT EXISTS ix_visitas_escola ON visitas(escola_id);
+""")
+
+def agora(): return datetime.now().isoformat(timespec='seconds')
+
+def q(sql, args=(), one=False):
+    with lock:
+        cur = con.execute(sql, args)
+        rows = [dict(r) for r in cur.fetchall()]
+    return (rows[0] if rows else None) if one else rows
+
+def x(sql, args=()):
+    with lock:
+        cur = con.execute(sql, args); con.commit(); return cur
+
+def senha_admin():
+    try:
+        with open(SENHA_FILE) as f: return f.read().strip()
+    except FileNotFoundError:
+        s = secrets.token_urlsafe(12)
+        with open(SENHA_FILE, 'w') as f: f.write(s + '\n')
+        os.chmod(SENHA_FILE, 0o600); return s
+
+SEGREDO = hashlib.sha256(('jardim:' + senha_admin()).encode()).digest()
+
+def token_admin():
+    exp = str(int(time.time()) + SESS_H * 3600)
+    return exp + '.' + hmac.new(SEGREDO, exp.encode(), 'sha256').hexdigest()
+
+def admin_ok(tok):
+    try:
+        exp, sig = tok.split('.', 1)
+        return int(exp) > time.time() and hmac.compare_digest(sig, hmac.new(SEGREDO, exp.encode(), 'sha256').hexdigest())
+    except Exception: return False
+
+falhas = {}
+def bloqueado(ip):
+    agora_t = time.time(); f = [t for t in falhas.get(ip, []) if agora_t - t < 900]; falhas[ip] = f
+    return len(f) >= 10
+
+def txt(v, n=120):
+    v = '' if v is None else str(v)
+    v = ''.join(c for c in v if c.isprintable()).strip()
+    return re.sub(r'\s+', ' ', v)[:n]
+
+def apelido(nome):
+    p = nome.split()
+    if not p: return '?'
+    return p[0].capitalize() + (' ' + p[-1][0].upper() + '.' if len(p) > 1 else '')
+
+def novo_codigo():
+    alf = ''.join(c for c in string.ascii_uppercase + string.digits if c not in 'O0I1L')
+    while True:
+        c = ''.join(secrets.choice(alf) for _ in range(6))
+        if not q('SELECT 1 FROM visitas WHERE codigo=?', (c,), True): return c
+
+def calc(a): return sum(min(int(a[k] or 0), LIM[k]) * PESO[k] for k in LIM)
+
+def norm(s): return unicodedata.normalize('NFKD', s).encode('ascii', 'ignore').decode().lower()
+
+def ranking(visita=None, escola=None, lim=50):
+    w, args = ['1=1'], []
+    if visita: w.append('v.codigo=?'); args.append(visita)
+    if escola: w.append('e.id=?'); args.append(escola)
+    W = ' AND '.join(w)
+    alunos = q(f"""SELECT a.id,a.nome,a.pontuacao,a.quiz,a.fotos,a.sementes,a.estacoes,e.nome escola,v.turma,v.serie
+      FROM alunos a JOIN visitas v ON v.id=a.visita_id JOIN escolas e ON e.id=v.escola_id
+      WHERE {W} AND a.pontuacao>0 ORDER BY a.pontuacao DESC, a.ultimo ASC LIMIT ?""", (*args, lim))
+    for i, a in enumerate(alunos):
+        a['pos'] = i + 1; a['apelido'] = apelido(a.pop('nome')); a.pop('id')
+    escolas = q(f"""SELECT e.id,e.nome,e.cidade,COUNT(a.id) alunos,COALESCE(SUM(a.pontuacao),0) total,
+      ROUND(COALESCE(AVG(a.pontuacao),0),1) media, COUNT(DISTINCT v.id) visitas
+      FROM escolas e JOIN visitas v ON v.escola_id=e.id JOIN alunos a ON a.visita_id=v.id
+      WHERE {W} AND a.pontuacao>0 GROUP BY e.id ORDER BY media DESC, total DESC LIMIT 30""", args)
+    turmas = q(f"""SELECT v.codigo,v.turma,v.serie,v.data,e.nome escola,COUNT(a.id) alunos,
+      ROUND(AVG(a.pontuacao),1) media FROM visitas v JOIN escolas e ON e.id=v.escola_id
+      JOIN alunos a ON a.visita_id=v.id WHERE {W} AND a.pontuacao>0 GROUP BY v.id ORDER BY media DESC LIMIT 30""", args)
+    return {'alunos': alunos, 'escolas': escolas, 'turmas': turmas, 'max': MAXPTS, 'peso': PESO, 'lim': LIM}
+
+
+class H(BaseHTTPRequestHandler):
+    server_version = 'jardim'; sys_version = ''
+
+    def log_message(self, fmt, *a):
+        print('%s %s' % (self.ip(), fmt % a), flush=True)
+
+    def ip(self):
+        return (self.headers.get('X-Forwarded-For') or self.client_address[0]).split(',')[0].strip()
+
+    def out(self, code, obj=None, ctype='application/json; charset=utf-8', extra=None):
+        body = obj if isinstance(obj, bytes) else json.dumps(obj, ensure_ascii=False).encode()
+        self.send_response(code)
+        self.send_header('Content-Type', ctype); self.send_header('Content-Length', str(len(body)))
+        self.send_header('Cache-Control', 'no-store'); self.send_header('X-Content-Type-Options', 'nosniff')
+        for k, v in (extra or {}).items(): self.send_header(k, v)
+        self.end_headers(); self.wfile.write(body)
+
+    def erro(self, code, msg): self.out(code, {'erro': msg})
+
+    def corpo(self):
+        n = int(self.headers.get('Content-Length') or 0)
+        if n > 200_000: raise ValueError('corpo grande demais')
+        if not n: return {}
+        d = json.loads(self.rfile.read(n))
+        if not isinstance(d, dict): raise ValueError('JSON inválido')
+        return d
+
+    def do_GET(self): self.rota('GET')
+    def do_POST(self): self.rota('POST')
+    def do_PUT(self): self.rota('PUT')
+    def do_DELETE(self): self.rota('DELETE')
+
+    def rota(self, m):
+        u = urlparse(self.path); p = u.path.rstrip('/'); qs = {k: v[0] for k, v in parse_qs(u.query).items()}
+        try:
+            if not p.startswith('/api'): return self.erro(404, 'não encontrado')
+            p = p[4:]
+            if p.startswith('/admin'):
+                if p == '/admin/login' and m == 'POST': return self.login()
+                tok = (self.headers.get('Authorization') or '').removeprefix('Bearer ').strip()
+                if not admin_ok(tok): return self.erro(401, 'faça login')
+                return self.admin(m, p[6:], qs)
+            if m == 'GET' and p == '/ranking':
+                return self.out(200, ranking(txt(qs.get('visita'), 8).upper() or None, int(qs['escola']) if qs.get('escola', '').isdigit() else None))
+            if m == 'GET' and p.startswith('/visita/'):
+                return self.visita_publica(txt(p[8:], 8).upper())
+            if m == 'POST' and p == '/entrar': return self.entrar()
+            if m == 'POST' and p == '/progresso': return self.progresso()
+            if m == 'GET' and p == '/saude': return self.out(200, {'ok': True})
+            return self.erro(404, 'não encontrado')
+        except (ValueError, json.JSONDecodeError) as e:
+            return self.erro(400, str(e) or 'pedido inválido')
+        except sqlite3.IntegrityError as e:
+            return self.erro(409, 'conflito: ' + str(e))
+
+    # ---------- público ----------
+    def visita_publica(self, cod):
+        v = q('''SELECT v.id,v.codigo,v.turma,v.serie,v.data,v.aberta,e.nome escola FROM visitas v
+                 JOIN escolas e ON e.id=v.escola_id WHERE v.codigo=?''', (cod,), True)
+        if not v: return self.erro(404, 'código não encontrado')
+        al = q('SELECT id,nome FROM alunos WHERE visita_id=? ORDER BY nome', (v['id'],))
+        v['alunos'] = [{'id': a['id'], 'apelido': apelido(a['nome'])} for a in al]
+        v.pop('id'); return self.out(200, v)
+
+    def entrar(self):
+        d = self.corpo(); cod = txt(d.get('codigo'), 8).upper()
+        v = q('SELECT v.*,e.nome escola FROM visitas v JOIN escolas e ON e.id=v.escola_id WHERE codigo=?', (cod,), True)
+        if not v: return self.erro(404, 'código não encontrado')
+        if not v['aberta']: return self.erro(403, 'esta visita foi encerrada pela gerência')
+        tok = secrets.token_urlsafe(24)
+        if d.get('aluno_id'):
+            a = q('SELECT * FROM alunos WHERE id=? AND visita_id=?', (int(d['aluno_id']), v['id']), True)
+            if not a: return self.erro(404, 'aluno não encontrado nesta turma')
+            x('UPDATE alunos SET token=? WHERE id=?', (tok, a['id']))
+        else:
+            nome = txt(d.get('nome'), 60)
+            if len(nome) < 2: return self.erro(400, 'escreva seu nome')
+            ex = [a for a in q('SELECT * FROM alunos WHERE visita_id=?', (v['id'],)) if norm(a['nome']) == norm(nome)]
+            if ex: a = ex[0]; x('UPDATE alunos SET token=? WHERE id=?', (tok, a['id']))
+            else:
+                if q('SELECT COUNT(*) n FROM alunos WHERE visita_id=?', (v['id'],), True)['n'] >= 200:
+                    return self.erro(403, 'turma cheia')
+                cur = x('INSERT INTO alunos(visita_id,nome,token,criado_em) VALUES(?,?,?,?)', (v['id'], nome, tok, agora()))
+                a = q('SELECT * FROM alunos WHERE id=?', (cur.lastrowid,), True)
+        return self.out(200, {'token': tok, 'apelido': apelido(a['nome']), 'escola': v['escola'],
+                              'turma': v['turma'], 'serie': v['serie'], 'codigo': v['codigo'], 'pontuacao': a['pontuacao']})
+
+    def progresso(self):
+        d = self.corpo(); tok = txt(d.get('token'), 64)
+        a = q('SELECT a.*,v.aberta,v.codigo FROM alunos a JOIN visitas v ON v.id=a.visita_id WHERE token=?', (tok,), True) if tok else None
+        if not a: return self.erro(401, 'entre de novo com o código da turma')
+        if not a['aberta']: return self.erro(403, 'visita encerrada')
+        novo = {}
+        for k in LIM:
+            try: val = int(d.get(k, 0))
+            except (TypeError, ValueError): val = 0
+            val = max(0, min(val, LIM[k]))
+            if k == 'quiz': val -= val % 10
+            novo[k] = max(val, a[k])
+        novo['pontuacao'] = calc(novo)
+        x('UPDATE alunos SET quiz=?,fotos=?,sementes=?,estacoes=?,pontuacao=?,ultimo=? WHERE id=?',
+          (novo['quiz'], novo['fotos'], novo['sementes'], novo['estacoes'], novo['pontuacao'], agora(), a['id']))
+        pos = q('SELECT COUNT(*)+1 n FROM alunos a JOIN visitas v ON v.id=a.visita_id WHERE v.codigo=? AND a.pontuacao>?',
+                (a['codigo'], novo['pontuacao']), True)['n']
+        return self.out(200, {'pontuacao': novo['pontuacao'], 'posicao_turma': pos, 'max': MAXPTS})
+
+    # ---------- gerência ----------
+    def login(self):
+        ip = self.ip()
+        if bloqueado(ip): return self.erro(429, 'muitas tentativas; espere 15 minutos')
+        d = self.corpo()
+        if hmac.compare_digest(str(d.get('senha', '')).strip(), senha_admin()):
+            falhas.pop(ip, None); return self.out(200, {'token': token_admin(), 'horas': SESS_H})
+        falhas.setdefault(ip, []).append(time.time()); time.sleep(1)
+        return self.erro(401, 'senha errada')
+
+    def admin(self, m, p, qs):
+        parts = [s for s in p.split('/') if s]; rec = parts[0] if parts else ''
+        rid = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else None
+        acao = parts[2] if len(parts) > 2 else None
+        if rec == 'resumo' and m == 'GET':
+            r = q('''SELECT (SELECT COUNT(*) FROM escolas) escolas,(SELECT COUNT(*) FROM visitas) visitas,
+                     (SELECT COUNT(*) FROM alunos) alunos,(SELECT COUNT(*) FROM alunos WHERE pontuacao>0) jogaram,
+                     (SELECT ROUND(AVG(pontuacao),1) FROM alunos WHERE pontuacao>0) media,
+                     (SELECT COUNT(*) FROM visitas WHERE data>=?) proximas''', (date.today().isoformat(),), True)
+            r['max'] = MAXPTS; r['ranking'] = ranking(lim=10); return self.out(200, r)
+        if rec == 'escolas': return self.escolas(m, rid)
+        if rec == 'visitas': return self.visitas(m, rid, qs)
+        if rec == 'alunos': return self.alunos(m, rid, acao, qs)
+        if rec == 'export' and m == 'GET': return self.export()
+        return self.erro(404, 'não encontrado')
+
+    def escolas(self, m, rid):
+        campos = ('nome', 'cidade', 'rede', 'contato', 'telefone', 'email')
+        if m == 'GET':
+            return self.out(200, q('''SELECT e.*,(SELECT COUNT(*) FROM visitas v WHERE v.escola_id=e.id) visitas,
+              (SELECT COUNT(*) FROM alunos a JOIN visitas v ON v.id=a.visita_id WHERE v.escola_id=e.id) alunos,
+              (SELECT ROUND(AVG(a.pontuacao),1) FROM alunos a JOIN visitas v ON v.id=a.visita_id WHERE v.escola_id=e.id AND a.pontuacao>0) media
+              FROM escolas e ORDER BY e.nome'''))
+        if m in ('POST', 'PUT'):
+            d = self.corpo(); val = {c: txt(d.get(c), 120) for c in campos}
+            if len(val['nome']) < 3: raise ValueError('nome da escola obrigatório')
+            if m == 'POST':
+                cur = x(f"INSERT INTO escolas({','.join(campos)},criado_em) VALUES({','.join('?'*len(campos))},?)", (*val.values(), agora()))
+                rid = cur.lastrowid
+            else:
+                if not rid: raise ValueError('id obrigatório')
+                x(f"UPDATE escolas SET {','.join(c+'=?' for c in campos)} WHERE id=?", (*val.values(), rid))
+            return self.out(200, q('SELECT * FROM escolas WHERE id=?', (rid,), True))
+        if m == 'DELETE' and rid:
+            x('DELETE FROM escolas WHERE id=?', (rid,)); return self.out(200, {'ok': True})
+        return self.erro(405, 'método não permitido')
+
+    def visitas(self, m, rid, qs):
+        campos = ('escola_id', 'data', 'turma', 'serie', 'professor', 'aberta')
+        if m == 'GET':
+            w, a = '', ()
+            if qs.get('escola', '').isdigit(): w, a = 'WHERE v.escola_id=?', (int(qs['escola']),)
+            return self.out(200, q(f'''SELECT v.*,e.nome escola,(SELECT COUNT(*) FROM alunos a WHERE a.visita_id=v.id) alunos,
+              (SELECT COUNT(*) FROM alunos a WHERE a.visita_id=v.id AND a.pontuacao>0) jogaram,
+              (SELECT ROUND(AVG(pontuacao),1) FROM alunos a WHERE a.visita_id=v.id AND a.pontuacao>0) media
+              FROM visitas v JOIN escolas e ON e.id=v.escola_id {w} ORDER BY v.data DESC, v.id DESC''', a))
+        if m in ('POST', 'PUT'):
+            d = self.corpo()
+            val = {'escola_id': int(d.get('escola_id') or 0), 'data': txt(d.get('data'), 10), 'turma': txt(d.get('turma'), 40),
+                   'serie': txt(d.get('serie'), 40), 'professor': txt(d.get('professor'), 80), 'aberta': 1 if d.get('aberta', True) else 0}
+            if not q('SELECT 1 FROM escolas WHERE id=?', (val['escola_id'],), True): raise ValueError('escolha a escola')
+            if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', val['data']): raise ValueError('data no formato AAAA-MM-DD')
+            if m == 'POST':
+                cur = x(f"INSERT INTO visitas({','.join(campos)},codigo,criado_em) VALUES(?,?,?,?,?,?,?,?)", (*val.values(), novo_codigo(), agora()))
+                rid = cur.lastrowid
+            else:
+                if not rid: raise ValueError('id obrigatório')
+                x(f"UPDATE visitas SET {','.join(c+'=?' for c in campos)} WHERE id=?", (*val.values(), rid))
+            return self.out(200, q('SELECT * FROM visitas WHERE id=?', (rid,), True))
+        if m == 'DELETE' and rid:
+            x('DELETE FROM visitas WHERE id=?', (rid,)); return self.out(200, {'ok': True})
+        return self.erro(405, 'método não permitido')
+
+    def alunos(self, m, rid, acao, qs):
+        if m == 'GET':
+            if not qs.get('visita', '').isdigit(): raise ValueError('informe a visita')
+            return self.out(200, q('''SELECT id,nome,quiz,fotos,sementes,estacoes,pontuacao,ultimo,(token IS NOT NULL) entrou
+              FROM alunos WHERE visita_id=? ORDER BY pontuacao DESC, nome''', (int(qs['visita']),)))
+        if m == 'POST' and rid and acao == 'zerar':
+            x('UPDATE alunos SET quiz=0,fotos=0,sementes=0,estacoes=0,pontuacao=0,ultimo=NULL WHERE id=?', (rid,))
+            return self.out(200, {'ok': True})
+        if m == 'POST':
+            d = self.corpo(); vid = int(d.get('visita_id') or 0)
+            if not q('SELECT 1 FROM visitas WHERE id=?', (vid,), True): raise ValueError('visita não encontrada')
+            nomes = [txt(n, 60) for n in str(d.get('nomes', '')).splitlines()]
+            nomes = [n for n in nomes if len(n) >= 2][:200]
+            if not nomes: raise ValueError('cole um nome por linha')
+            exist = {norm(a['nome']) for a in q('SELECT nome FROM alunos WHERE visita_id=?', (vid,))}
+            n = 0
+            for nome in nomes:
+                if norm(nome) in exist: continue
+                exist.add(norm(nome)); x('INSERT INTO alunos(visita_id,nome,criado_em) VALUES(?,?,?)', (vid, nome, agora())); n += 1
+            return self.out(200, {'inseridos': n, 'repetidos': len(nomes) - n})
+        if m == 'PUT' and rid:
+            nome = txt(self.corpo().get('nome'), 60)
+            if len(nome) < 2: raise ValueError('nome inválido')
+            x('UPDATE alunos SET nome=? WHERE id=?', (nome, rid)); return self.out(200, {'ok': True})
+        if m == 'DELETE' and rid:
+            x('DELETE FROM alunos WHERE id=?', (rid,)); return self.out(200, {'ok': True})
+        return self.erro(405, 'método não permitido')
+
+    def export(self):
+        rows = q('''SELECT e.nome escola,e.cidade,v.data,v.codigo,v.serie,v.turma,v.professor,a.nome aluno,
+          a.quiz,a.fotos,a.sementes,a.estacoes,a.pontuacao,a.ultimo FROM alunos a JOIN visitas v ON v.id=a.visita_id
+          JOIN escolas e ON e.id=v.escola_id ORDER BY e.nome,v.data,a.pontuacao DESC''')
+        buf = io.StringIO(); w = csv.writer(buf, delimiter=';')
+        cols = ['escola', 'cidade', 'data', 'codigo', 'serie', 'turma', 'professor', 'aluno', 'quiz', 'fotos', 'sementes', 'estacoes', 'pontuacao', 'ultimo']
+        w.writerow(cols)
+        for r in rows: w.writerow([('\'' + s if isinstance(s, str) and s and s[0] in '=+-@' else s) for s in (r[c] for c in cols)])
+        self.out(200, ('﻿' + buf.getvalue()).encode(), 'text/csv; charset=utf-8',
+                 {'Content-Disposition': 'attachment; filename="jardim-alunos.csv"'})
+
+
+if __name__ == '__main__':
+    senha_admin()
+    print(f'API do Jardim em 127.0.0.1:{PORTA} (banco {DB})', flush=True)
+    ThreadingHTTPServer(('127.0.0.1', PORTA), H).serve_forever()
