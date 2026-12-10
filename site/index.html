@@ -95,6 +95,23 @@ h1 span{display:block}
 #zone{position:absolute;left:50%;top:66px;transform:translateX(-50%);margin:0;font:400 18px/1.1 Bungee,Impact,sans-serif;text-shadow:0 2px 0 #0c1a10,0 4px 12px rgba(0,0,0,.6);pointer-events:none;white-space:nowrap}
 #ave{position:absolute;left:14px;bottom:22px;margin:0;padding:6px 12px;border-radius:10px;background:rgba(14,26,17,.78);font-weight:800;font-size:14px;opacity:0;transition:opacity .8s;pointer-events:none}
 #ave.on{opacity:1}
+button.chip{font:800 15px/1 'Nunito Sans',system-ui,sans-serif;min-height:0;color:var(--creme);cursor:pointer}
+button.chip:hover{border-color:var(--sol)}
+#aves{position:fixed;z-index:7;top:64px;left:14px;width:min(420px,calc(100% - 28px));max-height:calc(100% - 80px);overflow:auto;padding:18px}
+#aves h2{margin:0 0 4px;font:400 22px/1.05 Bungee,Impact,sans-serif}
+#aves .lista{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 12px}
+#aves .lista button{min-height:36px;padding:0 12px;font-size:14px;background:#efe3c2;color:var(--tinta)}
+#aves .lista button[aria-pressed=true]{background:var(--sol);color:#1b1206}
+#aves .ficha{border-top:2px solid #e3d6b3;padding-top:10px}
+#aves .ficha h3{margin:0;font:400 19px/1.1 Bungee,Impact,sans-serif}
+#aves .ficha .ci{margin:2px 0 8px;font-style:italic;opacity:.7;font-size:14px}
+#aves .ficha dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 10px;font-size:14px;line-height:1.4}
+#aves .ficha dt{font-weight:800}
+#aves .ficha dd{margin:0}
+#aves .cor{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px;border:1px solid rgba(0,0,0,.2)}
+#aves .rodape{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+#aves .rodape button{background:var(--tinta);color:var(--creme)}
+#aves .nota{font-size:12px;opacity:.65;margin:10px 0 0}
 #hint{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);margin:0;width:min(560px,calc(100% - 28px));text-align:center;background:rgba(14,26,17,.78);border-radius:12px;padding:10px 14px;font-size:15px;transition:opacity .8s;pointer-events:none}
 @media(max-width:600px){#map{width:112px;height:112px}.btns{top:136px}.chips{max-width:calc(100% - 140px)}.chip{font-size:13px;padding:6px 9px}#zone{top:auto;bottom:150px;font-size:15px}}
 #shoot{position:absolute;right:16px;bottom:22px;min-height:62px;padding:0 22px;background:var(--sol);color:#1b1206;box-shadow:0 5px 0 #8a3d12;font-size:17px}
@@ -123,7 +140,7 @@ h1 span{display:block}
 #knob{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:var(--creme);opacity:.9}
 </style>
 <div id="hud" hidden>
-  <div class="chips"><span class="chip">Coleções <b id="cFound">0/12</b></span><span class="chip">Sementes <b id="cSeed">0/24</b></span><span class="chip">Fotos <b id="cFoto">0/17</b></span><span class="chip">Pontos <b id="cPts">0/120</b></span><span class="chip" id="cEsc" hidden>Turma <b id="cEscB"></b></span></div>
+  <div class="chips"><span class="chip">Coleções <b id="cFound">0/12</b></span><span class="chip">Sementes <b id="cSeed">0/24</b></span><span class="chip">Fotos <b id="cFoto">0/17</b></span><span class="chip">Pontos <b id="cPts">0/120</b></span><button class="chip" id="bAve" aria-haspopup="dialog">Pássaro <b id="cAve">automático</b></button><span class="chip" id="cEsc" hidden>Turma <b id="cEscB"></b></span></div>
   <canvas id="map" width="300" height="300" aria-label="Minimapa"></canvas>
   <div class="btns"><button id="bAlbum">Álbum de fotos</button><button id="bBook">Caderneta</button><button id="bSound">Som ligado</button></div>
   <p id="zone"></p>
@@ -174,6 +191,7 @@ h1 span{display:block}
 #end a{color:#8a3d12;font-weight:800}
 </style>
 <aside id="card" class="panel" hidden aria-live="polite"><p class="n" id="cardN"></p><div id="cardG" class="gal"></div><h2 id="cardT"></h2><p class="s" id="cardS"></p><p class="t" id="cardP"></p><div id="cardQ" class="quiz"></div><button id="cardX">Continuar</button></aside>
+<aside id="aves" class="panel" hidden aria-label="Cantos de pássaros"><h2>Cantos de pássaros</h2><p style="margin:0;font-size:14px">Escolha um pássaro para ouvir só ele, ou deixe no automático para os cantos mudarem pelo jardim.</p><div class="lista" id="avesL"></div><div class="ficha" id="avesF"></div><div class="rodape"><button id="avesOuvir">Ouvir agora</button><button id="avesX">Fechar</button></div><p class="nota">Os cantos são sintetizados no navegador: lembram o canto real, mas são uma aproximação.</p></aside>
 <aside id="book" class="panel" hidden><h2>Caderneta de campo</h2><p style="margin:0">As coleções que você já visitou. Os feixes de luz no jardim marcam as que faltam.</p><ol id="bookL"></ol><details><summary>Créditos das fotos reais</summary><ul id="cred"></ul></details><button id="bookX">Fechar</button></aside>
 <section id="end" hidden><div class="panel"><h2>Caderneta completa</h2><p id="endS"></p><p>Agora vá ver de verdade: Rodovia BR-232, km 7,5, Curado, Recife. Em geral abre de terça a domingo, das 9h às 15h30, com entrada gratuita. A trilha da mata é guiada e precisa de agendamento. Confira tudo no <a href="https://jardimbotanico.recife.pe.gov.br" target="_blank" rel="noopener">site oficial</a> antes de ir.</p><div class="row" style="margin-top:14px"><button id="endX">Continuar explorando</button><a id="endRank" href="/ranking/" target="_blank" rel="noopener" hidden>Ver o ranking da turma</a></div></div></section>
 
@@ -620,11 +638,33 @@ const AVES={
  'Canário-da-terra':(t,p)=>{let x=t;for(let i=0;i<7;i++){const f=3000+Math.random()*1800;nota(f,f*1.15,x,.05,.06,p,'triangle');x+=.06}}
 };
 const AVES_MATA=['Sabiá-laranjeira','Bem-te-vi','Sanhaço','Rolinha fogo-apagou'],AVES_JARDIM=['Bem-te-vi','Cambacica','Galo-de-campina','Canário-da-terra','Sanhaço','Rolinha fogo-apagou'];
+const AVE_INFO={
+ 'Bem-te-vi':{ci:'Pitangus sulphuratus',cor:'#f2c230',ver:'Barriga amarela, costas pardas e cabeça preta com uma faixa branca que parece sobrancelha.',hab:'Come de tudo: caça insetos no ar, come frutas e até pega peixinhos e girinos na beira da água. É valente e enfrenta aves bem maiores, até gaviões, para defender o ninho.',onde:'Em todo o Brasil, muito comum em cidades, praças e beira de lagos.',cur:'O nome vem do próprio canto, que parece dizer “bem-te-vi”. O ninho é uma bola de palha com entrada do lado.'},
+ 'Sabiá-laranjeira':{ci:'Turdus rufiventris',cor:'#c8642a',ver:'Costas pardas e barriga cor de laranja-ferrugem.',hab:'Procura minhocas e insetos no chão, virando folhas secas com o bico. Também come frutas e espalha as sementes, o que ajuda a mata a crescer. Faz o ninho em forma de tigela, com barro.',onde:'Matas, parques e quintais de boa parte do Brasil.',cur:'É a ave-símbolo do Brasil. Canta muito no fim do inverno e na primavera, às vezes ainda de madrugada.'},
+ 'Cambacica':{ci:'Coereba flaveola',cor:'#f6d34a',ver:'Pequenina, uns 10 cm: peito amarelo, costas escuras, sobrancelha branca e bico fino e curvo.',hab:'Vive de néctar. Quando a flor é funda demais, fura a base dela e bebe o néctar por fora, sem polinizar: por isso é chamada de “ladra de néctar”. Também come frutinhas e pequenos insetos.',onde:'Jardins, matas e áreas abertas; adora bebedouros de beija-flor.',cur:'Constrói ninhos o ano todo, inclusive alguns só para dormir.'},
+ 'Sanhaço':{ci:'Thraupis sayaca (sanhaço-cinzento)',cor:'#8fa6b8',ver:'Cinza-azulado, com as asas num tom de azul mais forte.',hab:'Gosta de frutas maduras como mamão, banana e goiaba, e também come flores e brotos. Anda aos pares ou em grupinhos e espalha sementes por onde passa.',onde:'Muito comum em quintais, praças e parques das cidades.',cur:'O canto é um chiado agudo e vibrante, repetido do alto das árvores.'},
+ 'Galo-de-campina':{ci:'Paroaria dominicana',cor:'#d1302a',ver:'Cabeça e garganta vermelhas, costas cinza com desenho escuro e barriga branca.',hab:'Come sementes e insetos, muitas vezes ciscando no chão, em casais ou pequenos grupos.',onde:'Só existe no Nordeste do Brasil: Caatinga, áreas abertas e cidades da região.',cur:'É um dos pássaros mais capturados para gaiola. Prender, vender ou criar sem autorização é crime ambiental.'},
+ 'Rolinha fogo-apagou':{ci:'Columbina squammata',cor:'#a89880',ver:'Penas cinza-amarronzadas com bordas escuras que parecem escamas; ao voar mostra uma cor ruiva nas asas.',hab:'Anda no chão catando sementes, quase sempre em casal. Quando levanta voo, as asas fazem um barulho seco.',onde:'Áreas abertas, Caatinga, quintais e cidades do Nordeste.',cur:'O canto de três notas parece dizer “fo-go-a-pa-gou”, daí o nome.'},
+ 'Canário-da-terra':{ci:'Sicalis flaveola',cor:'#f5b800',ver:'O macho é amarelo forte com a testa alaranjada; a fêmea e os jovens são mais pardos.',hab:'Come sementes de capim no chão e, fora da época de ninho, anda em bandos. Faz ninho em ocos de árvore, frestas e até em casas velhas de joão-de-barro.',onde:'Campos, áreas abertas e cidades de quase todo o Brasil.',cur:'Também sofre com captura ilegal. Solto na natureza é que ele canta de verdade.'}};
+const AVKEY='jbr-ave-v1';let aveFixa=null;try{const v=localStorage.getItem(AVKEY);if(v&&AVES[v])aveFixa=v}catch(e){}
+let aveFicha=aveFixa||'Bem-te-vi';
 let aveAtual='Bem-te-vi',aveAte=0;
 function chirp(){const now=performance.now();
- if(now>aveAte){const lista=mataF>.5?AVES_MATA:AVES_JARDIM;let novo=aveAtual;while(novo===aveAtual)novo=lista[Math.floor(Math.random()*lista.length)];aveAtual=novo;aveAte=now+25000+Math.random()*20000;const el=document.getElementById('ave');if(el){el.textContent='Canto: '+aveAtual;el.classList.add('on');setTimeout(()=>el.classList.remove('on'),6000)}}
+ if(aveFixa){aveAtual=aveFixa}else if(now>aveAte){const lista=mataF>.5?AVES_MATA:AVES_JARDIM;let novo=aveAtual;while(novo===aveAtual)novo=lista[Math.floor(Math.random()*lista.length)];aveAtual=novo;aveAte=now+25000+Math.random()*20000;const el=document.getElementById('ave');if(el){el.textContent='Canto: '+aveAtual;el.classList.add('on');setTimeout(()=>el.classList.remove('on'),6000)}const ca=document.getElementById('cAve');if(ca)ca.textContent=aveAtual+' · auto'}
  const pan=AC.createStereoPanner?AC.createStereoPanner():AC.createGain();if(pan.pan)pan.pan.value=Math.random()*1.6-.8;pan.connect(sfx);
- const esp=Math.random()<.75?aveAtual:Object.keys(AVES)[Math.floor(Math.random()*7)];AVES[esp](AC.currentTime+.02,pan)}
+ const esp=aveFixa||(Math.random()<.75?aveAtual:Object.keys(AVES)[Math.floor(Math.random()*7)]);AVES[esp](AC.currentTime+.02,pan)}
+function tocarAve(nome){if(!AC)return;const pan=AC.createStereoPanner?AC.createStereoPanner():AC.createGain();pan.connect(sfx);AVES[nome](AC.currentTime+.05,pan)}
+function renderAves(){const L=$('#avesL');
+ L.innerHTML=`<button data-av="" aria-pressed="${!aveFixa}">Automático</button>`+Object.keys(AVES).map(n=>`<button data-av="${n}" aria-pressed="${aveFixa===n}">${n}</button>`).join('');
+ L.querySelectorAll('button').forEach(b=>b.onclick=()=>{const n=b.dataset.av;aveFixa=n||null;if(n)aveFicha=n;else aveAte=0;try{n?localStorage.setItem(AVKEY,n):localStorage.removeItem(AVKEY)}catch(e){}
+  $('#cAve').textContent=aveFixa||'automático';renderAves();if(n)tocarAve(n)});
+ const i=AVE_INFO[aveFicha];
+ $('#avesF').innerHTML=`<h3><span class="cor" style="background:${i.cor}"></span>${aveFicha}</h3><p class="ci">${i.ci}</p><dl><dt>Como é</dt><dd>${i.ver}</dd><dt>Hábitos</dt><dd>${i.hab}</dd><dt>Onde vive</dt><dd>${i.onde}</dd><dt>Curiosidade</dt><dd>${i.cur}</dd></dl>`;
+ $('#avesOuvir').textContent='Ouvir '+aveFicha}
+$('#bAve').onclick=()=>{const a=$('#aves');a.hidden=!a.hidden;if(!a.hidden){if(!aveFixa&&AVE_INFO[aveAtual])aveFicha=aveAtual;renderAves()}};
+$('#avesX').onclick=()=>{$('#aves').hidden=true;canvas.focus()};
+$('#avesOuvir').onclick=()=>tocarAve(aveFicha);
+if(aveFixa)$('#cAve').textContent=aveFixa;
 function birds(){if(AC&&started&&!muted)chirp();setTimeout(birds,(mataF>.5?1600:2600)+Math.random()*3500)}
 function tone(freqs,gap,type){if(!AC)return;const t=AC.currentTime;freqs.forEach((f,i)=>{const o=AC.createOscillator(),g=AC.createGain(),s=t+i*gap;o.type=type;o.frequency.value=f;g.gain.setValueAtTime(0,s);g.gain.linearRampToValueAtTime(.16,s+.015);g.gain.exponentialRampToValueAtTime(.001,s+.35);o.connect(g).connect(sfx);o.start(s);o.stop(s+.4)})}
 function step(){if(!AC)return;const t=AC.currentTime,s=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain();s.buffer=noiseBuf;f.type='lowpass';f.frequency.value=(mataF>.5?380:520)+Math.random()*300;g.gain.setValueAtTime(.16,t);g.gain.exponentialRampToValueAtTime(.001,t+.12);s.connect(f).connect(g).connect(sfx);s.start(t,Math.random()*1.5,.13)}
