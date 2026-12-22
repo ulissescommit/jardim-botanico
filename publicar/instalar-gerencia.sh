@@ -72,6 +72,21 @@ install -m 0644 site/ranking/index.html "$WWW/ranking/index.html"
 fi
 command -v restorecon >/dev/null && restorecon -R "$WWW" || true
 echo "==> paginas copiadas"
+# clone dos dados para o ambiente da Lara (CLONE=1 refaz a copia a partir da producao): API separada na porta 8096
+DT=/var/lib/jardim-api-teste
+if [[ -n ${CLONE:-} || ! -s $DT/jardim.db ]]; then
+  mkdir -p "$DT"; systemctl stop jardim-api-teste 2>/dev/null || true
+  python3 -c "import sqlite3,sys;a=sqlite3.connect(sys.argv[1]);b=sqlite3.connect(sys.argv[2]);a.backup(b);b.close();a.close()" "$DADOS/jardim.db" "$DT/jardim.db.novo" && mv -f "$DT/jardim.db.novo" "$DT/jardim.db"
+  rm -f "$DT/jardim.db-wal" "$DT/jardim.db-shm"
+  for f in usuarios.txt senha-admin.txt token-comentarios.txt; do [[ -f $DADOS/$f ]] && cp -a "$DADOS/$f" "$DT/$f"; done
+  chown -R jardimapi:jardimapi "$DT"; chmod 700 "$DT"
+  echo "==> clone dos dados da producao feito em $DT"
+fi
+sed -e "s#$DADOS#$DT#g" -e "s#JARDIM_PORTA=$PORTA#JARDIM_PORTA=8096#" -e 's#^Description=.*#Description=API do Jardim Botanico - ambiente da Lara (clone)#' /etc/systemd/system/jardim-api.service > /etc/systemd/system/jardim-api-teste.service
+systemctl daemon-reload; systemctl enable jardim-api-teste >/dev/null 2>&1; systemctl restart jardim-api-teste
+for i in $(seq 1 15); do curl -fs http://127.0.0.1:8096/api/saude >/dev/null && break; sleep 1; done
+curl -fs http://127.0.0.1:8096/api/saude >/dev/null && echo "==> API da Lara (clone) no ar em 127.0.0.1:8096" || { journalctl -u jardim-api-teste -n 20 --no-pager; exit 1; }
+if [[ ${SELINUX_HTTPD:-} == 1 ]] || ps -eZ | grep -q 'httpd_t.*caddy'; then semanage port -a -t http_port_t -p tcp 8096 2>/dev/null || semanage port -m -t http_port_t -p tcp 8096 2>/dev/null || true; fi
 bash ./caddy-jardim.sh
 for H in jardimbotanicopernambuco.com jardim.olimposec.com; do
   C=$(curl -s -o /dev/null -w '%{http_code}' -m 10 --resolve "$H:443:127.0.0.1" "https://$H/api/saude" || true)
@@ -84,9 +99,14 @@ if [[ -n ${SIMULAR:-} ]]; then
 fi
 if [[ -n ${ELK:-} ]]; then echo "TOKENELK=$(cat $DADOS/token-elk.txt)"; fi
 if [[ -n ${TESTADOR:-} ]]; then
-  runuser -u jardimapi -- env JARDIM_USUARIOS=$DADOS/usuarios.txt JARDIM_DB=$DADOS/jardim.db JARDIM_SENHA_FILE=$DADOS/senha-admin.txt python3 $APP/servidor.py --novo-testador "$TESTADOR"
+  runuser -u jardimapi -- env JARDIM_USUARIOS=$DADOS/usuarios.txt JARDIM_DB=$DADOS/jardim.db JARDIM_SENHA_FILE=$DADOS/senha-admin.txt python3 $APP/servidor.py --novo-testador "$TESTADOR" >/dev/null
+  runuser -u jardimapi -- env JARDIM_USUARIOS=$DT/usuarios.txt JARDIM_DB=$DT/jardim.db JARDIM_SENHA_FILE=$DT/senha-admin.txt python3 $APP/servidor.py --novo-testador "$TESTADOR"
   echo "TOKENCOMENT=$(cat $DADOS/token-comentarios.txt)"
   C=$(curl -s -o /dev/null -w '%{http_code}' -m 10 --resolve "lara.jardimbotanicopernambuco.com:443:127.0.0.1" https://lara.jardimbotanicopernambuco.com/api/testador || true); echo "    testador na api: HTTP $C"
+fi
+if [[ -n ${NOVO_AGENTE:-} ]]; then
+  S=$(runuser -u jardimapi -- env JARDIM_USUARIOS=$DT/usuarios.txt JARDIM_DB=$DT/jardim.db JARDIM_SENHA_FILE=$DT/senha-admin.txt python3 $APP/servidor.py --novo-usuario agente agente)
+  echo "SENHAAGENTE=${S#SENHAUSUARIO=}"; echo "==> usuario agente criado so no ambiente da Lara (le os pedidos de alteracao)"
 fi
 if [[ -n ${NOVO_USUARIO:-} ]]; then
   runuser -u jardimapi -- env JARDIM_USUARIOS=$DADOS/usuarios.txt JARDIM_DB=$DADOS/jardim.db JARDIM_SENHA_FILE=$DADOS/senha-admin.txt python3 $APP/servidor.py --novo-usuario "$NOVO_USUARIO" ${NOVO_PAPEL:-equipe}

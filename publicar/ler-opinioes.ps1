@@ -2,7 +2,7 @@
 $tokArq = Join-Path $PSScriptRoot 'token-comentarios.txt'
 if (-not (Test-Path $tokArq)) { Write-Host 'Falta token-comentarios.txt (sai na publicacao da homologacao).' -ForegroundColor Red; Start-Sleep 5; exit 1 }
 $tok = (Get-Content $tokArq -Raw).Trim()
-$lista = Invoke-RestMethod -Uri 'https://jardimbotanicopernambuco.com/api/comentarios' -Headers @{ Authorization = "Bearer $tok" }
+$lista = Invoke-RestMethod -Uri 'https://lara.jardimbotanicopernambuco.com/api/comentarios' -Headers @{ Authorization = "Bearer $tok" }
 $md = @('# Opinioes dos testadores do Jardim Botanico', '', "Baixado em $(Get-Date -Format 'dd/MM/yyyy HH:mm')", '', '| # | Quando | Quem | Comentario | Aparelho | Lido |', '|---|---|---|---|---|---|')
 foreach ($c in $lista) {
   $ctx = try { $c.contexto | ConvertFrom-Json } catch { $null }

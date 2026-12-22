@@ -377,7 +377,8 @@ class H(BaseHTTPRequestHandler):
             if m == 'GET':
                 return self.out(200, q('SELECT id,ts,texto,lido FROM comentarios WHERE lower(testador)=? ORDER BY id DESC', (self.usuario.lower(),)))
         if self.papel == 'testador': return self.erro(403, 'acesso só às suas opiniões')
-        if rec == 'comentarios' and self.papel != 'dono': return self.erro(403, 'só o dono vê os comentários')
+        if self.papel == 'agente' and rec != 'comentarios': return self.erro(403, 'o agente só lê os pedidos')
+        if rec == 'comentarios' and self.papel not in ('dono', 'agente'): return self.erro(403, 'só o dono vê os comentários')
         if rec == 'resumo' and m == 'GET':
             r = q('''SELECT (SELECT COUNT(*) FROM escolas) escolas,(SELECT COUNT(*) FROM visitas) visitas,
                      (SELECT COUNT(*) FROM alunos) alunos,(SELECT COUNT(*) FROM alunos WHERE pontuacao>0) jogaram,
@@ -485,7 +486,7 @@ if __name__ == '__main__':
     import sys
     if len(sys.argv) in (3, 4) and sys.argv[1] == '--novo-usuario':
         nome = sys.argv[2].strip().lower(); novo_papel = sys.argv[3] if len(sys.argv) == 4 else 'equipe'
-        if novo_papel not in ('equipe', 'testador'): sys.exit('papel inválido')
+        if novo_papel not in ('equipe', 'testador', 'agente'): sys.exit('papel inválido')
         if not re.fullmatch(r'[a-z][a-z0-9._-]{1,30}', nome) or nome == 'admin': sys.exit('nome de usuário inválido')
         alf = string.ascii_letters + string.digits
         senha = ''.join(secrets.choice(alf) for _ in range(40))

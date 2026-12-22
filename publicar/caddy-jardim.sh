@@ -32,7 +32,7 @@ $SITE, jardim.olimposec.com, jardimbotanicopernambuco.com, www.jardimbotanicoper
 	}
 }
 
-# ambiente de teste da Lara: https://lara.jardimbotanicopernambuco.com/teste (sem cache, fora do Google)
+# ambiente da Lara (API e dados clonados da producao, porta 8096): https://lara.jardimbotanicopernambuco.com/teste (sem cache, fora do Google)
 lara.jardimbotanicopernambuco.com {
 	header {
 		-Server
@@ -42,7 +42,7 @@ lara.jardimbotanicopernambuco.com {
 	}
 	encode gzip
 	handle /api/* {
-		reverse_proxy 127.0.0.1:8095
+		reverse_proxy 127.0.0.1:8096
 	}
 	redir /opinioes /gerencia/#comentarios 302
 	redir / /homologacao/ 302
