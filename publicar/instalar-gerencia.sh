@@ -12,6 +12,9 @@ if [[ ! -s $DADOS/senha-admin.txt ]]; then
   openssl rand -base64 18 | tr -d '/+=' | cut -c1-16 > "$DADOS/senha-admin.txt"
   chown jardimapi:jardimapi "$DADOS/senha-admin.txt"; chmod 600 "$DADOS/senha-admin.txt"
 fi
+if [[ ! -s $DADOS/token-comentarios.txt ]]; then
+  openssl rand -hex 32 > "$DADOS/token-comentarios.txt"; chown jardimapi:jardimapi "$DADOS/token-comentarios.txt"; chmod 600 "$DADOS/token-comentarios.txt"
+fi
 if [[ ! -s $DADOS/token-elk.txt ]]; then
   openssl rand -hex 32 > "$DADOS/token-elk.txt"
   chown jardimapi:jardimapi "$DADOS/token-elk.txt"; chmod 600 "$DADOS/token-elk.txt"
@@ -29,6 +32,7 @@ Environment=JARDIM_SENHA_FILE=$DADOS/senha-admin.txt
 Environment=JARDIM_PORTA=$PORTA
 Environment=JARDIM_USUARIOS=$DADOS/usuarios.txt
 Environment=JARDIM_TOKEN_ELK=$DADOS/token-elk.txt
+Environment=JARDIM_TOKEN_COMENT=$DADOS/token-comentarios.txt
 ExecStart=/usr/bin/python3 $APP/servidor.py
 Restart=on-failure
 NoNewPrivileges=yes
@@ -56,11 +60,16 @@ if command -v getenforce >/dev/null && [[ $(getenforce) != Disabled ]]; then
     echo "==> SELinux: porta $PORTA liberada para o Caddy"
   fi
 fi
-# paginas
+# paginas: DESTINO=teste (so /teste), DESTINO=homologacao (/teste e /homologacao), sem DESTINO (todos + site oficial)
+copia() { local D=$1; mkdir -p "$D/gerencia" "$D/ranking"; install -m 0644 site/index.html "$D/index.html"; install -m 0644 site/gerencia/index.html "$D/gerencia/index.html"; install -m 0644 site/ranking/index.html "$D/ranking/index.html"; [[ -d $WWW/fotos && $D != $WWW ]] && cp -a "$WWW/fotos" "$D/" ; true; }
+copia /var/www/jardim-teste; echo "    teste atualizado"
+if [[ ${DESTINO:-} != teste ]]; then copia /var/www/jardim-homologacao; echo "    homologacao atualizada"; fi
+if [[ -z ${DESTINO:-} ]]; then
 install -m 0644 site/index.html "$WWW/index.html"
 mkdir -p "$WWW/gerencia" "$WWW/ranking"
 install -m 0644 site/gerencia/index.html "$WWW/gerencia/index.html"
 install -m 0644 site/ranking/index.html "$WWW/ranking/index.html"
+fi
 command -v restorecon >/dev/null && restorecon -R "$WWW" || true
 echo "==> paginas copiadas"
 bash ./caddy-jardim.sh
@@ -74,6 +83,11 @@ if [[ -n ${SIMULAR:-} ]]; then
   runuser -u jardimapi -- env JARDIM_USUARIOS=$DADOS/usuarios.txt JARDIM_DB=$DADOS/jardim.db JARDIM_SENHA_FILE=$DADOS/senha-admin.txt python3 $APP/servidor.py "$SIMULAR"
 fi
 if [[ -n ${ELK:-} ]]; then echo "TOKENELK=$(cat $DADOS/token-elk.txt)"; fi
+if [[ -n ${TESTADOR:-} ]]; then
+  runuser -u jardimapi -- env JARDIM_USUARIOS=$DADOS/usuarios.txt JARDIM_DB=$DADOS/jardim.db JARDIM_SENHA_FILE=$DADOS/senha-admin.txt python3 $APP/servidor.py --novo-testador "$TESTADOR"
+  echo "TOKENCOMENT=$(cat $DADOS/token-comentarios.txt)"
+  C=$(curl -s -o /dev/null -w '%{http_code}' -m 10 --resolve "lara.jardimbotanicopernambuco.com:443:127.0.0.1" https://lara.jardimbotanicopernambuco.com/api/testador || true); echo "    testador na api: HTTP $C"
+fi
 if [[ -n ${NOVO_USUARIO:-} ]]; then
   runuser -u jardimapi -- env JARDIM_USUARIOS=$DADOS/usuarios.txt JARDIM_DB=$DADOS/jardim.db JARDIM_SENHA_FILE=$DADOS/senha-admin.txt python3 $APP/servidor.py --novo-usuario "$NOVO_USUARIO"
   echo "==> usuario $NOVO_USUARIO criado (senha nova de 40 caracteres)"

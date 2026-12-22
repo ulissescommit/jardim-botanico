@@ -69,7 +69,7 @@ h1 span{display:block}
     <h1><span>Jardim</span><span>Botânico</span></h1>
     <p class="do">do Recife</p>
     <p class="lead">Enquanto a próxima trilha guiada não abre vaga, explore a versão em 3D. Ande pelas trilhas, encontre os 12 pontos, junte as 24 sementes da mata e fotografe as plantas e bichos e acerte o quiz de cada ponto para somar pontos.</p>
-    <div class="row"><button id="play" disabled>Carregando…</button><button id="escolaBtn" hidden>Vim com a escola</button><p id="status" class="status">Baixando o motor 3D…</p></div>
+    <div class="row"><button id="play" disabled>Carregando…</button><button id="escolaBtn" hidden>Vim com a escola</button><button id="comentIni" hidden>💬 Comentar</button><p id="status" class="status">Baixando o motor 3D…</p></div>
     <div id="escola" hidden aria-live="polite">
       <div id="escPasso1"><h3>Vim com a escola</h3><p>Digite o código de 6 letras que o professor recebeu. Seus pontos entram no ranking da turma.</p>
         <form class="linha" id="escForm"><input id="escCod" maxlength="6" autocomplete="off" placeholder="CÓDIGO" aria-label="Código da turma"><button>Continuar</button><button type="button" class="leve" id="escFecha">Agora não</button></form></div>
@@ -152,7 +152,7 @@ body.joyusado #joyHint{display:none}
 <div id="hud" hidden>
   <div class="chips"><span class="chip">Coleções <b id="cFound">0/12</b></span><span class="chip">Sementes <b id="cSeed">0/24</b></span><span class="chip">Fotos <b id="cFoto">0/17</b></span><span class="chip">Pontos <b id="cPts">0/120</b></span><button class="chip" id="bAve" aria-haspopup="dialog">Pássaro <b id="cAve">automático</b></button><span class="chip" id="cEsc" hidden>Turma <b id="cEscB"></b></span></div>
   <canvas id="map" width="300" height="300" aria-label="Minimapa"></canvas>
-  <div class="btns"><button id="bAlbum">Álbum de fotos</button><button id="bBook">Caderneta</button><button id="bSound">Som ligado</button></div>
+  <div class="btns"><button id="bAlbum">Álbum de fotos</button><button id="bBook">Caderneta</button><button id="bSound">Som ligado</button><button id="bComent" hidden>💬 Comentar</button></div>
   <p id="zone"></p>
   <p id="ave"></p>
   <p id="hint"></p>
@@ -202,9 +202,49 @@ body.joyusado #joyHint{display:none}
 #end .panel{width:min(520px,100%);padding:24px}
 #end p{margin:8px 0}
 #end a{color:#8a3d12;font-weight:800}
+
+/* HUD que acompanha o tamanho da janela (telas baixas, janelas estreitas, painel lateral) */
+.chips{top:10px;left:10px;gap:6px}
+.chip{font-size:clamp(11px,calc(1.5vmin + 4px),15px);padding:clamp(4px,.9vmin,8px) clamp(7px,1.4vmin,12px);border-radius:10px}
+#map{width:clamp(84px,19vmin,156px);height:clamp(84px,19vmin,156px);top:10px;right:10px}
+.btns{top:calc(clamp(84px,19vmin,156px) + 22px);right:10px;gap:6px}
+.btns button{font-size:clamp(11px,calc(1.4vmin + 4px),14px);min-height:clamp(30px,5.5vmin,44px);padding:0 clamp(9px,1.8vmin,18px)}
+#dpad{grid-template-columns:repeat(3,clamp(32px,6.5vmin,48px));grid-template-rows:repeat(2,clamp(32px,6.5vmin,48px));gap:clamp(3px,.7vmin,6px);bottom:clamp(40px,7.5vmin,62px);left:10px}
+#dpad button{font-size:clamp(14px,2.6vmin,20px)}#dpad .corre{font-size:clamp(9px,1.3vmin,11px)}
+#shoot{min-height:clamp(38px,7.5vmin,62px);padding:0 clamp(12px,2.4vmin,22px);font-size:clamp(13px,calc(1.8vmin + 4px),17px);bottom:12px;right:12px}
+#hint{font-size:clamp(12px,calc(1.4vmin + 5px),15px);padding:clamp(6px,1.1vmin,10px) 12px;bottom:12px}
+@media(min-width:601px){#hint{width:min(520px,calc(100% - 360px))}}
+#zone{font-size:clamp(13px,calc(2vmin + 4px),18px)}
+#ave{font-size:clamp(11px,calc(1.4vmin + 4px),14px);bottom:12px;left:10px}
+#aim{font-size:clamp(12px,calc(1.5vmin + 4px),16px);bottom:clamp(60px,12vmin,92px)}
+#ouvirBtn{font-size:clamp(12px,calc(1.5vmin + 4px),15px);min-height:clamp(32px,6vmin,44px);bottom:clamp(100px,19vmin,142px)}
+#joyHint{width:clamp(96px,22vmin,124px);height:clamp(96px,22vmin,124px)}
+@media(max-height:640px){#card{font-size:14px;padding:12px 14px 10px;bottom:10px}#card h2,#card h3{font-size:1.05em}.panel{max-height:calc(100vh - 24px);overflow:auto}}
+
+#map{cursor:pointer}
+#mapa{position:fixed;z-index:8;inset:0;margin:auto;width:min(94vw,calc(94vh - 40px) ,760px);height:fit-content;max-height:96vh;overflow:auto;padding:14px 16px 12px}
+#mapa h2,#coment h2{margin:0 0 6px;font:400 clamp(17px,2.6vmin,24px)/1.05 Bungee,Impact,sans-serif}
+#mapaC{display:block;width:100%;aspect-ratio:1;border-radius:12px;touch-action:manipulation}
+#mapa .leg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;margin:8px 0}
+#mapa .leg i{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:-1px;margin-right:4px;border:2px solid #13231a}
+#mapaInfo{min-height:1.4em;font-weight:800;font-size:14px;margin:0 0 8px}
+#mapa button,#coment button{background:var(--tinta);color:var(--creme)}
+#book textarea,#coment textarea{width:100%;box-sizing:border-box;font:15px/1.4 'Nunito Sans',system-ui,sans-serif;border:2px solid rgba(19,35,26,.25);border-radius:10px;padding:8px 10px;background:#fffdf6;color:var(--tinta);resize:vertical}
+#book li textarea{min-height:56px;margin-top:6px}
+#book .notas{margin:12px 0 4px}#book .notas b{display:block;margin-bottom:4px}
+#book .salvo{font-size:12px;opacity:.6}
+#coment{position:fixed;z-index:9;left:50%;top:50%;transform:translate(-50%,-50%);width:min(520px,calc(100% - 24px));padding:16px 18px}
+#coment textarea{min-height:120px}
+#coment .linha{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+#comentMsg{font-weight:800;font-size:14px;min-height:1.2em;margin:8px 0 0}
+#bComent,#comentIni{background:#fff4d6!important;color:#17301f!important;border:2px solid var(--sol)!important}
+#testeTag{position:fixed;z-index:9;left:50%;top:0;transform:translateX(-50%);background:#ffe36b;color:#1b1206;font:800 12px/1 'Nunito Sans',sans-serif;padding:4px 10px;border-radius:0 0 8px 8px;pointer-events:none}
+@media (pointer:coarse) and (max-height:500px){#hint{display:none}.chips{max-width:calc(100% - 120px)}#card{max-height:calc(100vh - 20px)}#zone{top:auto;bottom:10px;font-size:13px}#aim{bottom:56px}#ouvirBtn{bottom:96px}#joyHint{bottom:14px;left:14px}}
 </style>
 <aside id="card" class="panel" hidden aria-live="polite"><p class="n" id="cardN"></p><div id="cardG" class="gal"></div><h2 id="cardT"></h2><p class="s" id="cardS"></p><p class="t" id="cardP"></p><div id="cardQ" class="quiz"></div><button id="cardX">Continuar</button></aside>
 <aside id="aves" class="panel" hidden aria-label="Cantos de pássaros"><h2>Cantos de pássaros</h2><p style="margin:0;font-size:14px">Escolha um pássaro para ouvir só ele, ou deixe no automático para os cantos mudarem pelo jardim.</p><div class="lista" id="avesL"></div><div class="ficha" id="avesF"></div><div class="rodape"><button id="avesOuvir">Ouvir agora</button><button id="avesX">Fechar</button></div><p class="nota">Os cantos são sintetizados no navegador: lembram o canto real, mas são uma aproximação.</p></aside>
+<aside id="mapa" class="panel" hidden aria-label="Mapa do jardim"><h2>Mapa do jardim</h2><canvas id="mapaC" width="760" height="760"></canvas><div class="leg"><span><i style="background:#f08a3c"></i>visitado ✓</span><span><i style="background:transparent;border-color:#f08a3c"></i>falta visitar</span><span><i style="background:#ffe36b;border-radius:2px"></i>sementes que faltam</span><span>· · · seu caminho</span></div><p id="mapaInfo">Toque num ponto para ver o nome.</p><button id="mapaX">Fechar</button></aside>
+<aside id="coment" class="panel" hidden aria-label="Enviar comentário"><h2>Comentário para a equipe</h2><p style="margin:0 0 8px;font-size:14px" id="comentQuem"></p><textarea id="comentT" maxlength="2000" placeholder="O que achou? O que não funcionou? O que podia ter?"></textarea><p id="comentMsg"></p><div class="linha"><button id="comentEnv">Enviar</button><button id="comentX">Fechar</button></div></aside>
 <aside id="book" class="panel" hidden><h2>Caderneta de campo</h2><p style="margin:0">As coleções que você já visitou. Os feixes de luz no jardim marcam as que faltam.</p><ol id="bookL"></ol><details><summary>Créditos das fotos reais</summary><ul id="cred"></ul></details><button id="bookX">Fechar</button></aside>
 <section id="end" hidden><div class="panel"><h2>Caderneta completa</h2><p id="endS"></p><p>Agora vá ver de verdade: Rodovia BR-232, km 7,5, Curado, Recife. Em geral abre de terça a domingo, das 9h às 15h30, com entrada gratuita. A trilha da mata é guiada e precisa de agendamento. Confira tudo no <a href="https://jardimbotanico.recife.pe.gov.br" target="_blank" rel="noopener">site oficial</a> antes de ir.</p><div class="row" style="margin-top:14px"><button id="endX">Continuar explorando</button><a id="endRank" href="/ranking/" target="_blank" rel="noopener" hidden>Ver o ranking da turma</a></div></div></section>
 
@@ -235,7 +275,16 @@ window.jbrEv=(tipo,extra)=>{try{fetch('/api/evento',{method:'POST',keepalive:tru
  async function enviar(agora){if(!ses||!pend)return;const d=pend;pend=null;
   try{const r=await api('/progresso',Object.assign({token:ses.token},d));ses.pos=r.posicao_turma;try{localStorage.setItem(EK,JSON.stringify(ses))}catch(e){}$('#cEscB').textContent=ses.apelido+' · '+r.posicao_turma+'º · '+r.pontuacao+' pts'}
   catch(e){if(e.status===401||e.status===403){$('#cEscB').textContent=e.status===403?'visita encerrada':'entre de novo';if(e.status===401){ses=null;try{localStorage.removeItem(EK)}catch(_){}}}else{pend=pend||d;setTimeout(()=>enviar(),15000)}}}
- window.jbrProgresso=d=>{const k=JSON.stringify(d);if(k===ult)return;ult=k;pend=d;if(!ses)return;clearTimeout(envT);envT=setTimeout(enviar,1500)};
+ /* testador (ex.: lara.jardimbotanicopernambuco.com): botão de comentário que vai para a equipe */
+ let testador=null;
+ function abreComent(){if(!testador)return;$('#coment').hidden=false;$('#comentQuem').textContent='Olá, '+testador+'! Escreva o que achou. Vai direto para a equipe do jogo.';$('#comentMsg').textContent='';setTimeout(()=>$('#comentT').focus(),50)}
+ $('#comentIni').onclick=abreComent;$('#bComent').onclick=abreComent;$('#comentX').onclick=()=>$('#coment').hidden=true;
+ $('#comentEnv').onclick=async()=>{const tx=$('#comentT').value.trim();if(tx.length<2){$('#comentMsg').textContent='Escreva alguma coisa antes de enviar.';return}
+  const ctx={tela:innerWidth+'x'+innerHeight,toque:matchMedia('(pointer:coarse)').matches,deitado:innerWidth>innerHeight,pagina:location.pathname,hora:new Date().toLocaleString('pt-BR'),progresso:window.jbrUltimo||null};
+  $('#comentEnv').disabled=true;try{await api('/comentario',{texto:tx,contexto:ctx});$('#comentT').value='';$('#comentMsg').textContent='Enviado! Obrigado. Pode mandar quantos quiser.'}catch(e){$('#comentMsg').textContent='Não foi: '+e.message}$('#comentEnv').disabled=false};
+ fetch('/api/testador').then(r=>r.ok?r.json():null).then(j=>{if(!j||!j.nome)return;testador=j.nome;$('#comentIni').hidden=false;$('#bComent').hidden=false;
+  const tag=document.createElement('div');tag.id='testeTag';tag.textContent='Ambiente de teste · '+j.nome+' · recarregue para ver a versão nova';document.body.appendChild(tag)}).catch(()=>{});
+ window.jbrProgresso=d=>{window.jbrUltimo=d;const k=JSON.stringify(d);if(k===ult)return;ult=k;pend=d;if(!ses)return;clearTimeout(envT);envT=setTimeout(enviar,1500)};
  fetch('/api/saude').then(r=>r.ok&&r.json()).then(j=>{if(j&&j.ok){jbrEv('abrir');$('#escolaBtn').hidden=false;if(ses)mostrarSes(),box.hidden=true}}).catch(()=>{});
 })();
 </script>
@@ -748,7 +797,10 @@ if(touch)$('#ctl').textContent='No celular: joystick do lado esquerdo da tela, a
 function updHud(){$('#cPts').textContent=pontos()+'/'+Object.keys(QUIZ).length*10;$('#cFoto').textContent=nFotos()+'/'+FOTOS.length;$('#cFound').textContent=found.size+'/'+ST.length;$('#cSeed').textContent=seeds+'/'+SEEDS.length;if(window.jbrProgresso&&started)jbrProgresso({quiz:pontos(),fotos:nFotos(),sementes:seeds,estacoes:found.size})}
 let cardSt=null;
 function showCard(s){cardSt=s;renderQuiz(s.id);$('#cardG').innerHTML=figs(s.id,s.nome);$('#cardG').scrollLeft=0;$('#cardN').textContent='Coleção '+found.size+' de '+ST.length;$('#cardT').textContent=s.nome;$('#cardS').textContent=s.sub;$('#cardP').textContent=s.txt;card.style.setProperty('--c',s.cor);card.hidden=false;clearTimeout(cardT)}
-function renderBook(){$('#bookL').innerHTML=ST.map(s=>{const ok=found.has(s.id);const im=ok&&REAL[s.id]?REAL[s.id][0]:null;return`<li class="${ok?'ok':''}" style="--c:${s.cor}"><b>${s.nome}</b>${im?`<img src="${esc(im.src)}" alt="" loading="lazy">`:''}<span>${ok?s.txt:'Ainda não encontrado. Procure o feixe de luz '+'no jardim.'}</span></li>`}).join('')}
+const NKEY='jbr-notas-v1';let notas={};try{notas=JSON.parse(localStorage.getItem(NKEY)||'{}')||{}}catch(e){}
+function salvaNota(id,v){notas[id]=v.slice(0,3000);try{localStorage.setItem(NKEY,JSON.stringify(notas))}catch(e){}}
+function renderBook(){$('#bookL').innerHTML=`<li class="notas"><b>Minhas anotações gerais</b><textarea data-nota="_geral" placeholder="Escreva o que quiser: plantas que gostou, perguntas, desenhos em palavras…">${esc(notas._geral||'')}</textarea><span class="salvo">Fica salvo neste aparelho.</span></li>`+ST.map(s=>{const ok=found.has(s.id);const im=ok&&REAL[s.id]?REAL[s.id][0]:null;return`<li class="${ok?'ok':''}" style="--c:${s.cor}"><b>${s.nome}</b>${im?`<img src="${esc(im.src)}" alt="" loading="lazy">`:''}<span>${ok?s.txt:'Ainda não encontrado. Siga a seta amarela no chão.'}</span><textarea data-nota="${s.id}" placeholder="Minhas anotações sobre ${esc(s.nome)}">${esc(notas[s.id]||'')}</textarea></li>`}).join('');
+ $('#bookL').querySelectorAll('textarea').forEach(t=>t.addEventListener('input',()=>salvaNota(t.dataset.nota,t.value)))}
 function toggleBook(v){book.hidden=v===undefined?!book.hidden:!v;if(!book.hidden){renderBook();if(!$('#cred').childElementCount)$('#cred').innerHTML=Object.values(REAL).flat().map(f=>`<li>${esc(f.src.replace('fotos/',''))}: <a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.autor)}</a>, ${esc(f.lic)}</li>`).join('')}}
 $('#cardX').onclick=()=>card.hidden=true;$('#bookX').onclick=()=>toggleBook(false);$('#bBook').onclick=()=>toggleBook();
 $('#endX').onclick=()=>endEl.hidden=true;
@@ -773,9 +825,25 @@ function drawMap(t){const p=player.position,[px,pz]=toM(p.x,p.z);mctx.save();mct
  for(const s of ST){const[a,c]=toM(s.x,s.z),ok=found.has(s.id);mctx.beginPath();mctx.arc(a,c,ok?4:4+Math.sin(t*4)*1.2,0,7);mctx.fillStyle=s.cor;mctx.strokeStyle='#13231a';mctx.lineWidth=2;if(ok){mctx.fill();mctx.stroke()}else{mctx.lineWidth=3;mctx.strokeStyle=s.cor;mctx.stroke()}}
  mctx.translate(px,pz);mctx.rotate(-player.rotation.y+PI);mctx.beginPath();mctx.moveTo(0,-7);mctx.lineTo(5,5);mctx.lineTo(0,2);mctx.lineTo(-5,5);mctx.closePath();mctx.fillStyle='#fff4d6';mctx.strokeStyle='#13231a';mctx.lineWidth=1.5;mctx.fill();mctx.stroke();mctx.restore()}
 
+/* mapa grande: toque no minimapa */
+const TRILHA=[];let trilhaT=0;
+const mapaC=$('#mapaC'),mapaX=mapaC.getContext('2d');let mapaAberto=false;
+function desenhaMapa(t){const W=mapaC.width,k=W/MS;mapaX.save();mapaX.clearRect(0,0,W,W);mapaX.scale(k,k);mapaX.drawImage(base,0,0);
+ mapaX.fillStyle='#ffe36b';for(const sd of SEEDS)if(!sd.got){const[a,c]=toM(sd.m.position.x,sd.m.position.z);mapaX.fillRect(a-1.3,c-1.3,2.6,2.6)}
+ if(TRILHA.length>1){mapaX.strokeStyle='rgba(255,244,214,.9)';mapaX.lineWidth=1.2;mapaX.setLineDash([1.5,2.5]);mapaX.beginPath();TRILHA.forEach(([x,z],i)=>{const[a,c]=toM(x,z);i?mapaX.lineTo(a,c):mapaX.moveTo(a,c)});mapaX.stroke();mapaX.setLineDash([])}
+ mapaX.textAlign='center';mapaX.textBaseline='bottom';mapaX.font='800 7px Nunito Sans,sans-serif';
+ for(const s of ST){const[a,c]=toM(s.x,s.z),ok=found.has(s.id);mapaX.beginPath();mapaX.arc(a,c,ok?4.2:4.2+Math.sin(t*4)*.8,0,7);if(ok){mapaX.fillStyle=s.cor;mapaX.fill();mapaX.lineWidth=1.4;mapaX.strokeStyle='#13231a';mapaX.stroke();mapaX.fillStyle='#13231a';mapaX.font='900 6px sans-serif';mapaX.textBaseline='middle';mapaX.fillText('✓',a,c+.3);mapaX.textBaseline='bottom';mapaX.font='800 7px Nunito Sans,sans-serif'}else{mapaX.lineWidth=2.2;mapaX.strokeStyle=s.cor;mapaX.stroke()}
+  mapaX.lineWidth=2.4;mapaX.strokeStyle='rgba(19,35,26,.85)';mapaX.strokeText(s.nome,a,c-6);mapaX.fillStyle='#fff4d6';mapaX.fillText(s.nome,a,c-6)}
+ const p=player.position,[px,pz]=toM(p.x,p.z);mapaX.translate(px,pz);mapaX.rotate(-player.rotation.y+PI);mapaX.beginPath();mapaX.moveTo(0,-7);mapaX.lineTo(5,5);mapaX.lineTo(0,2);mapaX.lineTo(-5,5);mapaX.closePath();mapaX.fillStyle='#fff4d6';mapaX.strokeStyle='#13231a';mapaX.lineWidth=1.6;mapaX.fill();mapaX.stroke();mapaX.restore()}
+function abreMapa(v){mapaAberto=v===undefined?!mapaAberto:v;$('#mapa').hidden=!mapaAberto;if(mapaAberto){const r=Math.min(2,devicePixelRatio||1),w=Math.round(Math.min(760,mapaC.clientWidth||600)*r);if(w>100)mapaC.width=mapaC.height=w;
+ $('#mapaInfo').textContent=`Você visitou ${found.size} de ${ST.length} pontos. Toque num ponto para ver o nome.`;desenhaMapa(t)}}
+$('#map').addEventListener('click',()=>abreMapa(true));$('#mapaX').onclick=()=>{abreMapa(false);canvas.focus()};
+mapaC.addEventListener('click',e=>{const r=mapaC.getBoundingClientRect(),mx=(e.clientX-r.left)/r.width*MS,my=(e.clientY-r.top)/r.height*MS;let best=null,bd=14;
+ for(const s of ST){const[a,c]=toM(s.x,s.z),d=Math.hypot(a-mx,c-my);if(d<bd){bd=d;best=s}}
+ $('#mapaInfo').textContent=best?(found.has(best.id)?'✓ '+best.nome+' — '+best.sub:best.nome+' — ainda não visitado. Siga a seta amarela no chão.'):`Você visitou ${found.size} de ${ST.length} pontos.`});
 /* ---------- controles ---------- */
 const keys={};let yaw=0,pitch=.36,camD=8.5;
-addEventListener('keydown',e=>{if(!started)return;if(e.code==='KeyC'){toggleBook();return}if(e.code==='KeyF'){if(!e.repeat)shoot();return}if(e.code==='Escape'){card.hidden=true;toggleBook(false);toggleAlbum(false);return}
+addEventListener('keydown',e=>{if(!started)return;if(e.target&&e.target.closest&&e.target.closest('textarea,input,select'))return;if(e.code==='KeyC'){toggleBook();return}if(e.code==='KeyF'){if(!e.repeat)shoot();return}if(e.code==='KeyM'){abreMapa();return}if(e.code==='Escape'){card.hidden=true;abreMapa(false);toggleBook(false);toggleAlbum(false);return}
  keys[e.code]=true;if(/^Arrow|Space/.test(e.code))e.preventDefault()});
 addEventListener('keyup',e=>{keys[e.code]=false});addEventListener('blur',()=>{for(const k in keys)keys[k]=false});
 let drag=null;const joy={on:false,id:null,ox:0,oy:0,x:0,y:0,mag:0};
@@ -882,7 +950,7 @@ function loop(){requestAnimationFrame(loop);const dt=Math.min(.05,clock.getDelta
   q.tail.rotation.y=Math.sin(t*2+q.P.length)*.3}
  wfTex.offset.y-=dt*1.4;sky.position.copy(camera.position);
  sun.position.copy(focus).addScaledVector(SUN,80);sun.target.position.copy(focus);
- if(started)drawMap(t);
+ if(started){drawMap(t);trilhaT+=dt;if(trilhaT>.5){trilhaT=0;const pp=player.position,u=TRILHA[TRILHA.length-1];if(!u||Math.hypot(u[0]-pp.x,u[1]-pp.z)>1.5){TRILHA.push([pp.x,pp.z]);if(TRILHA.length>3000)TRILHA.shift()}}if(mapaAberto&&Math.floor(t*10)%3===0)desenhaMapa(t)}
  renderer.render(scene,camera)}
 loop();
 

@@ -20,6 +20,8 @@ SENHA_FILE = os.environ.get('JARDIM_SENHA_FILE', 'senha-admin.txt')
 PORTA = int(os.environ.get('JARDIM_PORTA', '8095'))
 USERS_FILE = os.environ.get('JARDIM_USUARIOS', 'usuarios.txt')
 TOKEN_ELK_FILE = os.environ.get('JARDIM_TOKEN_ELK', 'token-elk.txt')
+TOKEN_COM_FILE = os.environ.get('JARDIM_TOKEN_COMENT', 'token-comentarios.txt')
+DOMINIO = 'jardimbotanicopernambuco.com'
 LIM = {'quiz': 120, 'fotos': 17, 'sementes': 24, 'estacoes': 12}
 PESO = {'quiz': 1, 'fotos': 5, 'sementes': 2, 'estacoes': 3}
 MAXPTS = sum(LIM[k] * PESO[k] for k in LIM)
@@ -45,6 +47,8 @@ CREATE TABLE IF NOT EXISTS alunos(
 CREATE INDEX IF NOT EXISTS ix_alunos_visita ON alunos(visita_id);
 CREATE INDEX IF NOT EXISTS ix_alunos_pts ON alunos(pontuacao DESC);
 CREATE INDEX IF NOT EXISTS ix_visitas_escola ON visitas(escola_id);
+CREATE TABLE IF NOT EXISTS testadores(id INTEGER PRIMARY KEY, slug TEXT UNIQUE NOT NULL, nome TEXT NOT NULL, criado_em TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS comentarios(id INTEGER PRIMARY KEY, ts TEXT NOT NULL, testador TEXT NOT NULL, texto TEXT NOT NULL, contexto TEXT DEFAULT '', lido INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS eventos(
   id INTEGER PRIMARY KEY, ts TEXT NOT NULL, tipo TEXT NOT NULL, pagina TEXT DEFAULT '',
   dispositivo TEXT DEFAULT '', navegador TEXT DEFAULT '', visitante TEXT DEFAULT '', codigo TEXT DEFAULT '');
@@ -116,6 +120,11 @@ def navegador(ua):
     disp = 'celular' if re.search(r'Mobi|Android|iPhone', ua) else ('tablet' if 'iPad' in ua else 'computador')
     nav = next((n for k, n in (('Edg/', 'Edge'), ('OPR/', 'Opera'), ('SamsungBrowser', 'Samsung'), ('Firefox/', 'Firefox'), ('Chrome/', 'Chrome'), ('Safari/', 'Safari')) if k in ua), 'outro')
     return disp, nav
+def ler_token(arq):
+    try:
+        with open(arq) as f: return f.read().strip()
+    except FileNotFoundError: return ''
+ritmo_com = {}
 def token_elk():
     try:
         with open(TOKEN_ELK_FILE) as f: return f.read().strip()
@@ -214,6 +223,9 @@ class H(BaseHTTPRequestHandler):
             if m == 'POST' and p == '/progresso': return self.progresso()
             if m == 'POST' and p == '/evento': return self.evento()
             if m == 'GET' and p == '/elk/export': return self.export_elk(qs)
+            if m == 'GET' and p == '/testador': return self.testador_publico()
+            if m == 'POST' and p == '/comentario': return self.comentario()
+            if m == 'GET' and p == '/comentarios': return self.comentarios_leitura(qs)
             if m == 'GET' and p == '/saude': return self.out(200, {'ok': True})
             return self.erro(404, 'não encontrado')
         except (ValueError, json.JSONDecodeError) as e:
@@ -285,6 +297,34 @@ class H(BaseHTTPRequestHandler):
           (datetime.now().astimezone().isoformat(timespec='seconds'), tipo, txt(d.get('pagina'), 40), disp, nav, vis, txt(d.get('codigo'), 8).upper()))
         return self.out(200, {'ok': True})
 
+    def testador_atual(self):
+        h = (self.headers.get('X-Forwarded-Host') or self.headers.get('Host') or '').split(':')[0].lower()
+        if not h.endswith('.' + DOMINIO): return None
+        slug = h[:-len(DOMINIO) - 1]
+        return q('SELECT * FROM testadores WHERE slug=?', (slug,), True) if re.fullmatch(r'[a-z0-9-]{2,30}', slug) else None
+
+    def testador_publico(self):
+        t = self.testador_atual()
+        return self.out(200, {'nome': t['nome']}) if t else self.erro(404, 'não é um ambiente de teste')
+
+    def comentario(self):
+        t = self.testador_atual()
+        if not t: return self.erro(403, 'comentários só no ambiente de teste')
+        agora_t = time.time(); r = [x for x in ritmo_com.get(t['slug'], []) if agora_t - x < 600]
+        if len(r) >= 30: return self.erro(429, 'muitos comentários seguidos; espere uns minutos')
+        r.append(agora_t); ritmo_com[t['slug']] = r
+        d = self.corpo(); texto = str(d.get('texto', '')).strip()[:2000]
+        if len(texto) < 2: raise ValueError('escreva o comentário')
+        ctx = json.dumps(d.get('contexto') or {}, ensure_ascii=False)[:2000]
+        x('INSERT INTO comentarios(ts,testador,texto,contexto) VALUES(?,?,?,?)', (datetime.now().astimezone().isoformat(timespec='seconds'), t['nome'], texto, ctx))
+        return self.out(200, {'ok': True})
+
+    def comentarios_leitura(self, qs):
+        tk = (self.headers.get('Authorization') or '').removeprefix('Bearer ').strip(); ref = ler_token(TOKEN_COM_FILE)
+        if not ref or not hmac.compare_digest(tk, ref): return self.erro(401, 'token inválido')
+        desde = int(qs['desde']) if qs.get('desde', '').isdigit() else 0
+        return self.out(200, q('SELECT * FROM comentarios WHERE id>? ORDER BY id', (desde,)))
+
     def export_elk(self, qs):
         tk = (self.headers.get('Authorization') or '').removeprefix('Bearer ').strip()
         ref = token_elk()
@@ -328,6 +368,10 @@ class H(BaseHTTPRequestHandler):
         if rec == 'visitas': return self.visitas(m, rid, qs)
         if rec == 'alunos': return self.alunos(m, rid, acao, qs)
         if rec == 'export' and m == 'GET': return self.export()
+        if rec == 'comentarios' and m == 'GET':
+            return self.out(200, q('SELECT * FROM comentarios ORDER BY id DESC LIMIT 500'))
+        if rec == 'comentarios' and m == 'POST' and rid and acao == 'lido':
+            x('UPDATE comentarios SET lido=1-lido WHERE id=?', (rid,)); return self.out(200, {'ok': True})
         return self.erro(404, 'não encontrado')
 
     def escolas(self, m, rid):
@@ -428,6 +472,11 @@ if __name__ == '__main__':
         with open(USERS_FILE + '.novo', 'w') as f: f.write(''.join(f'{k}:{v}\n' for k, v in u.items()))
         os.chmod(USERS_FILE + '.novo', 0o600); os.replace(USERS_FILE + '.novo', USERS_FILE)
         print('SENHAUSUARIO=' + senha); sys.exit(0)
+    if len(sys.argv) == 3 and sys.argv[1] == '--novo-testador':
+        nome = sys.argv[2].strip(); slug = norm(nome).replace(' ', '-')
+        if not re.fullmatch(r'[a-z0-9-]{2,30}', slug): sys.exit('nome inválido')
+        x('INSERT OR IGNORE INTO testadores(slug,nome,criado_em) VALUES(?,?,?)', (slug, nome[:1].upper() + nome[1:], agora()))
+        print(f'LINKTESTE=https://{slug}.{DOMINIO}/homologacao'); sys.exit(0)
     if len(sys.argv) == 2 and sys.argv[1] in ('--simular', '--apagar-simulacao'):
         x("DELETE FROM escolas WHERE nome LIKE '%(simulad%'")
         if sys.argv[1] == '--apagar-simulacao': print('SIMULACAO=apagada'); sys.exit(0)

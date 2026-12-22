@@ -6,6 +6,7 @@ CF=/etc/caddy/Caddyfile
 PASTA=/var/www/jardim-botanico
 USUARIO=ulisses
 [[ -f $PASTA/index.html ]] || { echo "Jogo nao encontrado em $PASTA"; exit 1; }
+mkdir -p /var/www/jardim-teste /var/www/jardim-homologacao
 command -v caddy >/dev/null || { echo "caddy nao encontrado"; exit 1; }
 BK=$CF.bak.jardim.$(date +%Y%m%d%H%M%S)
 cp -a "$CF" "$BK"; echo "==> backup do Caddyfile: $BK"
@@ -21,6 +22,7 @@ $SITE, jardim.olimposec.com, jardimbotanicopernambuco.com, www.jardimbotanicoper
 		X-Content-Type-Options nosniff
 	}
 	encode gzip
+	redir /opinioes /gerencia/#comentarios 302
 	handle /api/* {
 		reverse_proxy 127.0.0.1:8095
 	}
@@ -29,12 +31,42 @@ $SITE, jardim.olimposec.com, jardimbotanicopernambuco.com, www.jardimbotanicoper
 		file_server
 	}
 }
+
+# ambiente de teste da Lara: https://lara.jardimbotanicopernambuco.com/teste (sem cache, fora do Google)
+lara.jardimbotanicopernambuco.com {
+	header {
+		-Server
+		Cache-Control "no-store, max-age=0"
+		X-Robots-Tag "noindex, nofollow"
+		X-Content-Type-Options nosniff
+	}
+	encode gzip
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8095
+	}
+	redir /opinioes /gerencia/#comentarios 302
+	redir / /homologacao/ 302
+	redir /teste /teste/ 302
+	redir /homologacao /homologacao/ 302
+	handle_path /teste/* {
+		root * /var/www/jardim-teste
+		file_server
+	}
+	handle_path /homologacao/* {
+		root * /var/www/jardim-homologacao
+		file_server
+	}
+	handle {
+		root * /var/www/jardim-homologacao
+		file_server
+	}
+}
 # jardim-botanico fim
 BLOCO
 if caddy validate --config "$CF.novo" --adapter caddyfile >/tmp/caddy-validate.log 2>&1; then
   cp "$CF.novo" "$CF"; rm -f "$CF.novo"
-  chown -R root:root "$PASTA"; chmod -R a+rX "$PASTA"
-  command -v restorecon >/dev/null && restorecon -R "$PASTA" || true
+  chown -R root:root "$PASTA" /var/www/jardim-teste; chmod -R a+rX "$PASTA" /var/www/jardim-teste
+  command -v restorecon >/dev/null && restorecon -R "$PASTA" /var/www/jardim-teste || true
   systemctl reload caddy && echo "==> Caddy recarregado"
 else
   echo "Configuracao invalida, nada foi alterado:"; tail -20 /tmp/caddy-validate.log; rm -f "$CF.novo"; exit 1
