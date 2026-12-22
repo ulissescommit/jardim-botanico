@@ -57,6 +57,12 @@ dialog h2{font-size:17px;color:var(--mata)}
 @media print{header,nav,.naoimprime,#msg{display:none!important}body{background:#fff}}
 .cartao{border:3px dashed var(--mata);border-radius:16px;padding:22px;text-align:center;margin:10px 0}
 .cartao .codigo{font-size:44px;display:inline-block;padding:6px 18px;margin:10px 0}
+#chatLog{display:flex;flex-direction:column;gap:8px;max-height:min(55vh,520px);overflow:auto;padding:6px 2px;margin:10px 0}
+.bolha{max-width:85%;padding:10px 12px;border-radius:14px;white-space:pre-wrap;line-height:1.45}
+.bolha.eu{align-self:flex-end;background:var(--mata);color:var(--creme);border-bottom-right-radius:4px}
+.bolha.ia{align-self:flex-start;background:#f3ead1;border-bottom-left-radius:4px}
+.bolha.pedido{align-self:flex-start;background:#e7f2e9;color:var(--ok);font-weight:800;font-size:13px}
+.chatLinha{display:flex;gap:8px;align-items:flex-end}.chatLinha textarea{flex:1}
 </style></head><body>
 
 <section id="login" hidden>
@@ -75,7 +81,7 @@ dialog h2{font-size:17px;color:var(--mata)}
   <nav aria-label="Seções">
     <button data-aba="painel">Painel</button><button data-aba="escolas">Escolas</button>
     <button data-aba="visitas">Visitas</button><button data-aba="alunos">Alunos</button>
-    <button data-aba="ranking">Ranking</button><button data-aba="comentarios" data-so="dono">Comentários</button><button data-aba="opinioes" data-so="testador">Pedidos de alteração</button><button id="sair" class="sec" style="color:var(--creme);border-color:rgba(255,244,214,.4)">Sair</button>
+    <button data-aba="ranking">Ranking</button><button data-aba="comentarios" data-so="dono">Comentários</button><button data-aba="opinioes" data-so="testador">Pedidos de alteração</button><button data-aba="assistente" data-so="testador">Assistente</button><button id="sair" class="sec" style="color:var(--creme);border-color:rgba(255,244,214,.4)">Sair</button>
   </nav>
 </header>
 <main>
@@ -109,6 +115,11 @@ dialog h2{font-size:17px;color:var(--mata)}
       <textarea id="opTexto" rows="6" maxlength="4000" placeholder="Ex.: no celular deitado o botão de foto cobre o mapa…"></textarea>
       <div class="filtro" style="margin-top:10px"><button id="opEnviar">Enviar opinião</button><a class="btn sec" href="https://lara.jardimbotanicopernambuco.com/homologacao/" target="_blank" rel="noopener">Abrir o jogo (homologação)</a></div></div>
     <div class="caixa"><h2>O que você já mandou</h2><div class="tabela" id="tOpinioes"></div></div>
+  </section>
+  <section data-sec="assistente" hidden>
+    <div class="caixa"><h2>Guia do Jardim (assistente)</h2><p class="dica">Pergunte qualquer coisa sobre o jogo: como andar, onde achar sementes, para que serve cada botão… Se quiser mudar algo, é só falar que ele anota o pedido para a equipe.</p>
+      <div id="chatLog" aria-live="polite"></div>
+      <form id="chatForm" class="chatLinha"><textarea id="chatTxt" rows="2" maxlength="2000" placeholder="Ex.: como eu abro o mapa grande?"></textarea><button id="chatEnv">Enviar</button></form></div>
   </section>
   <section data-sec="comentarios" hidden>
     <div class="caixa"><h2>Pedidos de alteração e comentários</h2><p class="dica">Enviados pela Lara: pelo botão 💬 Comentar na homologação (lara.jardimbotanicopernambuco.com/homologacao) ou pela área "Minhas opiniões" da gerência.</p><div class="tabela" id="tComent"></div></div>
@@ -160,7 +171,7 @@ async function api(path,opt={}){const r=await fetch('/api'+path,{...opt,headers:
  let j={};try{j=await r.json()}catch(e){}
  if(r.status===401&&path!=='/admin/login'){sair();throw new Error('Sessão expirou. Entre de novo.')}
  if(!r.ok)throw new Error(j.erro||('Erro '+r.status));return j}
-function sair(){TOK='';sessionStorage.removeItem('jbr-adm');sessionStorage.removeItem('jbr-papel');$('#app').hidden=true;$('#login').hidden=false;$('#senha').focus()}
+function sair(){TOK='';sessionStorage.removeItem('jbr-adm');sessionStorage.removeItem('jbr-papel');sessionStorage.removeItem('jbr-chat');CHAT=[];$('#app').hidden=true;$('#login').hidden=false;$('#senha').focus()}
 $('#sair').onclick=sair;
 $('#fLogin').onsubmit=async e=>{e.preventDefault();try{const j=await api('/admin/login',{method:'POST',body:{usuario:$('#usuario').value,senha:$('#senha').value}});TOK=j.token;sessionStorage.setItem('jbr-adm',TOK);PAPEL=j.papel||'equipe';sessionStorage.setItem('jbr-papel',PAPEL);$('#senha').value='';iniciar()}catch(err){msg(err.message,1)}};
 $$('[data-fecha]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
@@ -250,15 +261,23 @@ async function telaComentarios(){const c=await api('/admin/comentarios');
  $('#tComent').innerHTML=tabela([{t:'Quando',f:x=>esc(new Date(x.ts).toLocaleString('pt-BR'))},{t:'Quem',f:x=>`<b>${esc(x.testador)}</b>`},{t:'Comentário',f:x=>`<div style="white-space:pre-wrap;max-width:520px">${esc(x.texto)}</div>`},
   {t:'Aparelho',f:x=>{try{const j=JSON.parse(x.contexto||'{}');if(j.origem==='gerencia')return 'pela gerência';return esc([j.tela,j.toque?'toque':'mouse',j.deitado?'deitado':'em pé'].filter(Boolean).join(' · '))}catch(e){return''}}},
   {t:'',f:x=>`<button class="mini ${x.lido?'sec':''}" data-lido="${x.id}">${x.lido?'Lido ✓':'Marcar lido'}</button>`}],c,'Nenhum comentário ainda.')}
+let CHAT=[];try{CHAT=JSON.parse(sessionStorage.getItem('jbr-chat')||'[]')}catch(e){}
+function desenhaChat(){const L=$('#chatLog');L.innerHTML=(CHAT.length?'':'<div class="bolha ia">Oi! Eu sou o Guia do Jardim 🌿 Pergunta aí: como andar, onde ficam as sementes, como tirar foto… E se quiser mudar alguma coisa no jogo, me conta que eu anoto!</div>')+CHAT.map(m=>`<div class="bolha ${m.tipo||(m.role==='user'?'eu':'ia')}">${esc(m.content)}</div>`).join('');L.scrollTop=L.scrollHeight}
+async function telaAssistente(){desenhaChat();$('#chatTxt').focus()}
+$('#chatForm').onsubmit=async ev=>{ev.preventDefault();const t=$('#chatTxt').value.trim();if(!t)return;CHAT.push({role:'user',content:t});$('#chatTxt').value='';desenhaChat();$('#chatEnv').disabled=true;
+ try{const r=await api('/admin/chat',{method:'POST',body:{mensagens:CHAT.filter(m=>!m.tipo).map(({role,content})=>({role,content}))}});CHAT.push({role:'assistant',content:r.resposta});(r.pedidos||[]).forEach(p=>CHAT.push({role:'assistant',content:'✓ Pedido anotado: '+p,tipo:'pedido'}))}
+ catch(e){CHAT.push({role:'assistant',content:'⚠ '+e.message,tipo:'pedido'})}
+ try{sessionStorage.setItem('jbr-chat',JSON.stringify(CHAT.slice(-40)))}catch(e){}$('#chatEnv').disabled=false;desenhaChat()};
+$('#chatTxt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('#chatForm').requestSubmit()}});
 async function telaOpinioes(){const c=await api('/admin/opinioes');
  $('#tOpinioes').innerHTML=tabela([{t:'Quando',f:x=>esc(new Date(x.ts).toLocaleString('pt-BR'))},{t:'Opinião',f:x=>`<div style="white-space:pre-wrap;max-width:640px">${esc(x.texto)}</div>`},{t:'Situação',f:x=>x.lido?'<span class="tag">lida ✓</span>':'<span class="tag off">ainda não lida</span>'}],c,'Você ainda não mandou nenhuma opinião.')}
 $('#opEnviar').onclick=async()=>{const t=$('#opTexto').value.trim();if(t.length<2)return msg('Escreva sua opinião antes de enviar.',1);try{await api('/admin/opinioes',{method:'POST',body:{texto:t}});$('#opTexto').value='';msg('Opinião enviada. Obrigado!');telaOpinioes()}catch(e){msg(e.message,1)}};
 let PAPEL=sessionStorage.getItem('jbr-papel')||'equipe';
-function ajustaPapel(){document.querySelectorAll('nav [data-aba]').forEach(b=>{const so=b.dataset.so;const ver=PAPEL==='testador'?b.dataset.aba==='opinioes':PAPEL==='agente'?b.dataset.aba==='comentarios':(!so||so===PAPEL);b.hidden=!ver})}
+function ajustaPapel(){document.querySelectorAll('nav [data-aba]').forEach(b=>{const so=b.dataset.so;const ver=PAPEL==='testador'?['opinioes','assistente'].includes(b.dataset.aba):PAPEL==='agente'?b.dataset.aba==='comentarios':(!so||so===PAPEL);b.hidden=!ver})}
 async function mostrar(arg){$$('nav [data-aba]').forEach(b=>b.dataset.aba===aba?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
  $$('[data-sec]').forEach(s=>s.hidden=s.dataset.sec!==aba);location.hash=aba;
- try{await({painel,escolas:telaEscolas,visitas:telaVisitas,alunos:()=>telaAlunos(arg),ranking:telaRanking,comentarios:telaComentarios,opinioes:telaOpinioes})[aba]()}catch(e){msg(e.message,1)}}
-function iniciar(){$('#quem').textContent=(TOK.split('.')[1]||'');$('#login').hidden=true;$('#app').hidden=false;aba=(location.hash.slice(1)||'painel');if(!['painel','escolas','visitas','alunos','ranking','comentarios','opinioes'].includes(aba))aba='painel';ajustaPapel();if(PAPEL==='testador')aba='opinioes';else if(PAPEL==='agente')aba='comentarios';else if((aba==='comentarios'&&PAPEL!=='dono')||aba==='opinioes')aba='painel';mostrar()}
+ try{await({painel,escolas:telaEscolas,visitas:telaVisitas,alunos:()=>telaAlunos(arg),ranking:telaRanking,comentarios:telaComentarios,opinioes:telaOpinioes,assistente:telaAssistente})[aba]()}catch(e){msg(e.message,1)}}
+function iniciar(){$('#quem').textContent=(TOK.split('.')[1]||'');$('#login').hidden=true;$('#app').hidden=false;aba=(location.hash.slice(1)||'painel');if(!['painel','escolas','visitas','alunos','ranking','comentarios','opinioes','assistente'].includes(aba))aba='painel';ajustaPapel();if(PAPEL==='testador'){if(aba!=='assistente')aba='opinioes'}else if(PAPEL==='agente')aba='comentarios';else if((aba==='comentarios'&&PAPEL!=='dono')||aba==='opinioes'||aba==='assistente')aba='painel';mostrar()}
 TOK?iniciar():sair();
 </script>
 </body></html>

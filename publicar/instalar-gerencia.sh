@@ -33,6 +33,7 @@ Environment=JARDIM_PORTA=$PORTA
 Environment=JARDIM_USUARIOS=$DADOS/usuarios.txt
 Environment=JARDIM_TOKEN_ELK=$DADOS/token-elk.txt
 Environment=JARDIM_TOKEN_COMENT=$DADOS/token-comentarios.txt
+Environment=JARDIM_CHAVE_IA=$DADOS/chave-anthropic.txt
 ExecStart=/usr/bin/python3 $APP/servidor.py
 Restart=on-failure
 NoNewPrivileges=yes
@@ -104,6 +105,18 @@ if [[ -n ${TESTADOR:-} ]]; then
   echo "TOKENCOMENT=$(cat $DADOS/token-comentarios.txt)"
   C=$(curl -s -o /dev/null -w '%{http_code}' -m 10 --resolve "lara.jardimbotanicopernambuco.com:443:127.0.0.1" https://lara.jardimbotanicopernambuco.com/api/testador || true); echo "    testador na api: HTTP $C"
 fi
+# senha da lara definida pelo dono (arquivo temporario, apagado em seguida) - vale na producao e no ambiente da Lara
+if [[ -s senha-lara.tmp ]]; then
+  install -m 600 -o jardimapi -g jardimapi senha-lara.tmp /tmp/jardim-senha.tmp
+  for B in "$DADOS" "$DT"; do runuser -u jardimapi -- env JARDIM_USUARIOS=$B/usuarios.txt JARDIM_DB=$B/jardim.db JARDIM_SENHA_FILE=$B/senha-admin.txt python3 $APP/servidor.py --definir-senha lara /tmp/jardim-senha.tmp; done
+  shred -u /tmp/jardim-senha.tmp senha-lara.tmp 2>/dev/null || rm -f /tmp/jardim-senha.tmp senha-lara.tmp
+fi
+# chave da Anthropic para o assistente (so no ambiente da Lara)
+if [[ -s chave-anthropic.txt ]]; then
+  install -m 600 -o jardimapi -g jardimapi chave-anthropic.txt "$DT/chave-anthropic.txt"; shred -u chave-anthropic.txt 2>/dev/null || rm -f chave-anthropic.txt
+  systemctl restart jardim-api-teste; echo "==> chave do assistente instalada no ambiente da Lara"
+fi
+[[ -s $DT/chave-anthropic.txt ]] && echo "    assistente: chave presente" || echo "    assistente: SEM chave (coloque chave-anthropic.txt na pasta jardim-botanico e rode atualizar-lara.bat)"
 if [[ -n ${NOVO_AGENTE:-} ]]; then
   S=$(runuser -u jardimapi -- env JARDIM_USUARIOS=$DT/usuarios.txt JARDIM_DB=$DT/jardim.db JARDIM_SENHA_FILE=$DT/senha-admin.txt python3 $APP/servidor.py --novo-usuario agente agente)
   echo "SENHAAGENTE=${S#SENHAUSUARIO=}"; echo "==> usuario agente criado so no ambiente da Lara (le os pedidos de alteracao)"

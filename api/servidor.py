@@ -10,7 +10,7 @@ Variáveis de ambiente:
 
 Criar usuário:  python3 servidor.py --novo-usuario NOME   (gera senha de 40 caracteres)
 """
-import csv, hashlib, hmac, io, json, os, re, secrets, sqlite3, string, threading, time, unicodedata
+import csv, hashlib, hmac, io, json, os, re, secrets, sqlite3, string, threading, time, unicodedata, urllib.request, urllib.error
 from datetime import date, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
@@ -23,6 +23,25 @@ TOKEN_ELK_FILE = os.environ.get('JARDIM_TOKEN_ELK', 'token-elk.txt')
 TOKEN_COM_FILE = os.environ.get('JARDIM_TOKEN_COMENT', 'token-comentarios.txt')
 DOMINIO = 'jardimbotanicopernambuco.com'
 DONO = os.environ.get('JARDIM_DONO', 'ula')
+CHAVE_IA_FILE = os.environ.get('JARDIM_CHAVE_IA', 'chave-anthropic.txt')
+MODELO_IA = os.environ.get('JARDIM_MODELO', 'claude-haiku-5-5')
+SISTEMA_IA = '''Você é o Guia do Jardim, assistente do jogo 3D "Jardim Botânico do Recife" (navegador). Fala com crianças e adolescentes que jogam Roblox: português do Brasil, frases curtas, animado, sem gírias pesadas, e usa comparações de Roblox quando ajudam (spawn, quest, checkpoint, badge/emblema, inventário, HUD, minimapa, obby). Você pode estar falando com uma criança: seja gentil, seguro e apropriado para a idade. Nunca peça nem guarde dados pessoais (nome completo, endereço, escola, telefone, fotos, senhas) e, se ela contar algum, não repita e diga que não precisa. Fale só do jogo e da interface; se perguntarem outra coisa, volte gentilmente ao jogo. Se ela disser que está triste, com medo, sendo maltratada ou em perigo, responda com carinho e diga para conversar agora com um adulto de confiança (pai, mãe, tio, professora).
+Como o jogo funciona (use isto para explicar):
+- Começo: "Entrar no jardim" joga sozinho; "Vim com a escola" usa o código de 6 letras da turma para entrar no ranking.
+- Andar: no computador, WASD ou setas, Shift corre, setas na tela (↑ ← ↓ → e "correr"); no celular, arrastar no círculo do lado esquerdo; arrastar do lado direito gira a câmera; roda do mouse dá zoom.
+- Missão principal (quest): achar os 12 pontos do jardim (feixes de luz coloridos). A seta amarela no chão aponta para o ponto mais perto que falta. Ao chegar abre um cartão com fotos reais e um quiz de 1 pergunta (10 pontos cada, até 120).
+- Colecionáveis: 24 sementes douradas espalhadas (como coins), e 17 fotos-conquista (como badges): enquadre a planta/bicho e aperte F ou "Fotografar"; ficam no "Álbum de fotos".
+- HUD no topo: Coleções, Sementes, Fotos, Pontos e o botão Pássaro (escolhe o canto dos pássaros e mostra a ficha com hábitos).
+- Minimapa no canto: tocar nele (ou tecla M) abre o mapa grande com os pontos visitados (✓), os que faltam, as sementes e o caminho feito.
+- Caderneta (tecla C): os pontos visitados e um espaço para anotações que ficam salvas no aparelho.
+- Balões ♪ em cima das placas: tocar toca o canto do pássaro daquele lugar.
+- Pontuação do ranking: quiz + 5 por foto + 2 por semente + 3 por ponto visitado (máximo 289).
+- Botão 💬 Comentar e a aba "Pedidos de alteração" mandam ideias para a equipe.
+Quando a pessoa pedir uma mudança, reclamar de algo que não funciona ou der uma ideia para o jogo, chame a ferramenta registrar_pedido com um resumo claro (o que, onde, em qual aparelho se ela disser) e depois confirme em uma frase que o pedido foi anotado para a equipe. Não prometa prazo. Responda em no máximo 6 frases, a não ser que peçam passo a passo.'''
+FERRAMENTAS_IA = [{'name': 'registrar_pedido', 'description': 'Salva um pedido de alteração, problema ou ideia sobre o jogo para a equipe ler.',
+                   'input_schema': {'type': 'object', 'properties': {'resumo': {'type': 'string', 'description': 'O pedido em uma ou duas frases claras, em português.'}}, 'required': ['resumo']}}]
+ritmo_ia = {}
+IA_USUARIOS = {u.strip() for u in os.environ.get('JARDIM_IA_USUARIOS', 'lara').split(',') if u.strip()}
 LIM = {'quiz': 120, 'fotos': 17, 'sementes': 24, 'estacoes': 12}
 PESO = {'quiz': 1, 'fotos': 5, 'sementes': 2, 'estacoes': 3}
 MAXPTS = sum(LIM[k] * PESO[k] for k in LIM)
@@ -334,6 +353,51 @@ class H(BaseHTTPRequestHandler):
         desde = int(qs['desde']) if qs.get('desde', '').isdigit() else 0
         return self.out(200, q('SELECT * FROM comentarios WHERE id>? ORDER BY id', (desde,)))
 
+    def chat_ia(self):
+        if self.usuario not in IA_USUARIOS: return self.erro(403, 'o assistente é só para a usuária ' + ', '.join(sorted(IA_USUARIOS)))
+        chave = ler_token(CHAVE_IA_FILE)
+        if not chave: return self.erro(503, 'o assistente ainda não foi configurado (falta a chave da Anthropic no servidor)')
+        agora_t = time.time(); r = [t for t in ritmo_ia.get(self.usuario, []) if agora_t - t < 600]
+        if len(r) >= 40: return self.erro(429, 'muitas mensagens seguidas; espere alguns minutos')
+        r.append(agora_t); ritmo_ia[self.usuario] = r
+        d = self.corpo(); hist = d.get('mensagens') or []
+        msgs = []
+        for m_ in hist[-20:]:
+            if not isinstance(m_, dict) or m_.get('role') not in ('user', 'assistant'): continue
+            c = str(m_.get('content', ''))[:2000].strip()
+            if c: msgs.append({'role': m_['role'], 'content': c})
+        while msgs and msgs[0]['role'] != 'user': msgs.pop(0)
+        if not msgs or msgs[-1]['role'] != 'user': raise ValueError('mande uma mensagem')
+        registrados = []
+        for _ in range(4):
+            corpo = json.dumps({'model': MODELO_IA, 'max_tokens': 700, 'system': SISTEMA_IA, 'tools': FERRAMENTAS_IA, 'messages': msgs}).encode()
+            req = urllib.request.Request('https://api.anthropic.com/v1/messages', data=corpo, method='POST',
+                  headers={'x-api-key': chave, 'anthropic-version': '2023-06-01', 'content-type': 'application/json'})
+            try:
+                with urllib.request.urlopen(req, timeout=60) as f: resp = json.load(f)
+            except urllib.error.HTTPError as e:
+                det = e.read()[:300].decode('utf-8', 'replace'); print('IA erro', e.code, det, flush=True)
+                return self.erro(502, f'o assistente não respondeu agora (erro {e.code})')
+            except Exception as e:
+                print('IA falha', e, flush=True); return self.erro(502, 'o assistente não respondeu agora')
+            blocos = resp.get('content') or []
+            usos = [b for b in blocos if b.get('type') == 'tool_use']
+            if resp.get('stop_reason') != 'tool_use' or not usos:
+                texto = '\n'.join(b.get('text', '') for b in blocos if b.get('type') == 'text').strip()
+                return self.out(200, {'resposta': texto or '…', 'pedidos': registrados})
+            msgs.append({'role': 'assistant', 'content': blocos}); resultados = []
+            for u in usos:
+                if u.get('name') == 'registrar_pedido':
+                    resumo = str((u.get('input') or {}).get('resumo', '')).strip()[:1500]
+                    if resumo:
+                        x('INSERT INTO comentarios(ts,testador,texto,contexto) VALUES(?,?,?,?)', (datetime.now().astimezone().isoformat(timespec='seconds'), self.usuario.capitalize(), resumo, json.dumps({'origem': 'assistente'})))
+                        registrados.append(resumo)
+                    resultados.append({'type': 'tool_result', 'tool_use_id': u['id'], 'content': 'Pedido salvo para a equipe.' if resumo else 'Resumo vazio, nada salvo.'})
+                else:
+                    resultados.append({'type': 'tool_result', 'tool_use_id': u['id'], 'content': 'Ferramenta desconhecida.', 'is_error': True})
+            msgs.append({'role': 'user', 'content': resultados})
+        return self.out(200, {'resposta': 'Anotei! Mais alguma coisa?', 'pedidos': registrados})
+
     def export_elk(self, qs):
         tk = (self.headers.get('Authorization') or '').removeprefix('Bearer ').strip()
         ref = token_elk()
@@ -376,6 +440,7 @@ class H(BaseHTTPRequestHandler):
                 return self.out(200, {'ok': True})
             if m == 'GET':
                 return self.out(200, q('SELECT id,ts,texto,lido FROM comentarios WHERE lower(testador)=? ORDER BY id DESC', (self.usuario.lower(),)))
+        if rec == 'chat' and m == 'POST': return self.chat_ia()
         if self.papel == 'testador': return self.erro(403, 'acesso só às suas opiniões')
         if self.papel == 'agente' and rec != 'comentarios': return self.erro(403, 'o agente só lê os pedidos')
         if rec == 'comentarios' and self.papel not in ('dono', 'agente'): return self.erro(403, 'só o dono vê os comentários')
@@ -484,6 +549,15 @@ class H(BaseHTTPRequestHandler):
 
 if __name__ == '__main__':
     import sys
+    if len(sys.argv) == 4 and sys.argv[1] == '--definir-senha':
+        nome = sys.argv[2].strip().lower(); senha = open(sys.argv[3]).read().strip()
+        if len(senha) < 8: sys.exit('senha curta demais')
+        u = usuarios(True)
+        if nome not in u: sys.exit('usuário não existe')
+        u[nome] = (hash_senha(senha), u[nome][1])
+        with open(USERS_FILE + '.novo', 'w') as f: f.write(''.join(f'{k}:{h}:{pp}\n' for k, (h, pp) in u.items()))
+        os.chmod(USERS_FILE + '.novo', 0o600); os.replace(USERS_FILE + '.novo', USERS_FILE)
+        print('SENHAOK=' + nome); sys.exit(0)
     if len(sys.argv) in (3, 4) and sys.argv[1] == '--novo-usuario':
         nome = sys.argv[2].strip().lower(); novo_papel = sys.argv[3] if len(sys.argv) == 4 else 'equipe'
         if novo_papel not in ('equipe', 'testador', 'agente'): sys.exit('papel inválido')
