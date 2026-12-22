@@ -14,7 +14,8 @@ cp -a "$CF" "$BK"; echo "==> backup do Caddyfile: $BK"
 awk '/^# jardim-botanico inicio/{skip=1} !skip{print} /^# jardim-botanico fim/{skip=0}' "$BK" > "$CF.novo"
 LARAAUTH=""
 if [[ -s /etc/caddy/lara-site.hash ]]; then
-  LARAAUTH="	basicauth {
+  LARAAUTH="	@protegido not path /api/*
+	basicauth @protegido {
 		lara $(tr -d '\r\n' < /etc/caddy/lara-site.hash)
 	}"
 fi
