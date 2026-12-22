@@ -277,7 +277,7 @@ function ajustaPapel(){document.querySelectorAll('nav [data-aba]').forEach(b=>{c
 async function mostrar(arg){$$('nav [data-aba]').forEach(b=>b.dataset.aba===aba?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
  $$('[data-sec]').forEach(s=>s.hidden=s.dataset.sec!==aba);location.hash=aba;
  try{await({painel,escolas:telaEscolas,visitas:telaVisitas,alunos:()=>telaAlunos(arg),ranking:telaRanking,comentarios:telaComentarios,opinioes:telaOpinioes,assistente:telaAssistente})[aba]()}catch(e){msg(e.message,1)}}
-function iniciar(){$('#quem').textContent=(TOK.split('.')[1]||'');$('#login').hidden=true;$('#app').hidden=false;aba=(location.hash.slice(1)||'painel');if(!['painel','escolas','visitas','alunos','ranking','comentarios','opinioes','assistente'].includes(aba))aba='painel';ajustaPapel();if(PAPEL==='testador'){if(aba!=='assistente')aba='opinioes'}else if(PAPEL==='agente')aba='comentarios';else if((aba==='comentarios'&&PAPEL!=='dono')||aba==='opinioes'||aba==='assistente')aba='painel';mostrar()}
+function iniciar(){$('#quem').textContent=(TOK.split('.')[1]||'');$('#login').hidden=true;$('#app').hidden=false;aba=(location.hash.slice(1)||'painel');if(!['painel','escolas','visitas','alunos','ranking','comentarios','opinioes','assistente'].includes(aba))aba='painel';ajustaPapel();if(PAPEL==='testador'){const bA=$('[data-aba=assistente]');bA.hidden=true;api('/admin/chat').then(r=>{bA.hidden=!r.ativo;if(!r.ativo&&aba==='assistente')mostrar.call(null,(aba='opinioes',undefined))}).catch(()=>{});if(aba!=='assistente')aba='opinioes'}else if(PAPEL==='agente')aba='comentarios';else if((aba==='comentarios'&&PAPEL!=='dono')||aba==='opinioes'||aba==='assistente')aba='painel';mostrar()}
 TOK?iniciar():sair();
 </script>
 </body></html>

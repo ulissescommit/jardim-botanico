@@ -122,7 +122,7 @@ if [[ -s chave-anthropic.txt ]]; then
   install -m 600 -o jardimapi -g jardimapi chave-anthropic.txt "$DT/chave-anthropic.txt"; shred -u chave-anthropic.txt 2>/dev/null || rm -f chave-anthropic.txt
   systemctl restart jardim-api-teste; echo "==> chave do assistente instalada no ambiente da Lara"
 fi
-[[ -s $DT/chave-anthropic.txt ]] && echo "    assistente: chave presente" || echo "    assistente: SEM chave (coloque chave-anthropic.txt na pasta jardim-botanico e rode atualizar-lara.bat)"
+[[ -s $DT/chave-anthropic.txt ]] && echo "    assistente: LIGADO" || echo "    assistente: ESCONDIDO ate existir a chave (crie chave-anthropic.txt na pasta jardim-botanico e rode atualizar-lara.bat)"
 if [[ -n ${NOVO_AGENTE:-} ]]; then
   S=$(runuser -u jardimapi -- env JARDIM_USUARIOS=$DT/usuarios.txt JARDIM_DB=$DT/jardim.db JARDIM_SENHA_FILE=$DT/senha-admin.txt python3 $APP/servidor.py --novo-usuario agente agente)
   echo "SENHAAGENTE=${S#SENHAUSUARIO=}"; echo "==> usuario agente criado so no ambiente da Lara (le os pedidos de alteracao)"

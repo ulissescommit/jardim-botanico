@@ -343,7 +343,7 @@ class H(BaseHTTPRequestHandler):
 
     def testador_publico(self):
         t = self.testador_atual()
-        return self.out(200, {'nome': t['nome']}) if t else self.erro(404, 'não é um ambiente de teste')
+        return self.out(200, {'nome': t['nome'], 'guia': bool(ler_token(CHAVE_IA_FILE))}) if t else self.erro(404, 'não é um ambiente de teste')
 
     def comentario(self):
         t = self.testador_atual()
@@ -456,6 +456,7 @@ class H(BaseHTTPRequestHandler):
             if m == 'GET':
                 return self.out(200, q('SELECT id,ts,texto,lido FROM comentarios WHERE lower(testador)=? ORDER BY id DESC', (self.usuario.lower(),)))
         if rec == 'chat' and m == 'POST': return self.chat_ia()
+        if rec == 'chat' and m == 'GET': return self.out(200, {'ativo': self.usuario in IA_USUARIOS and bool(ler_token(CHAVE_IA_FILE))})
         if self.papel == 'testador': return self.erro(403, 'acesso só às suas opiniões')
         if self.papel == 'agente' and rec != 'comentarios': return self.erro(403, 'o agente só lê os pedidos')
         if rec == 'comentarios' and self.papel not in ('dono', 'agente'): return self.erro(403, 'só o dono vê os comentários')
