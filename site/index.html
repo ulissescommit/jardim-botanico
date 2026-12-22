@@ -118,6 +118,16 @@ button.chip:hover{border-color:var(--sol)}
 #shoot:active{transform:translateY(3px);box-shadow:0 2px 0 #8a3d12}
 #aim{position:absolute;left:50%;bottom:92px;transform:translateX(-50%);margin:0;padding:8px 14px;border-radius:12px;background:rgba(14,26,17,.82);border:2px solid var(--sol);font-weight:800;white-space:nowrap;pointer-events:none;max-width:calc(100% - 28px);overflow:hidden;text-overflow:ellipsis}
 #aim:empty{display:none}
+#dpad{position:absolute;left:14px;bottom:62px;display:grid;grid-template-columns:repeat(3,48px);grid-template-rows:repeat(2,48px);gap:6px}
+#dpad button{min-height:0;padding:0;border-radius:12px;background:rgba(14,26,17,.72);color:var(--creme);border:2px solid rgba(255,244,214,.35);font-size:20px;line-height:1;touch-action:none;user-select:none}
+#dpad button.on{background:var(--sol);color:#1b1206;border-color:var(--sol)}
+#dpad .cima{grid-column:2;grid-row:1}#dpad .esq{grid-column:1;grid-row:2}#dpad .baixo{grid-column:2;grid-row:2}#dpad .dir{grid-column:3;grid-row:2}
+#dpad .corre{grid-column:3;grid-row:1;font-size:11px;font-weight:800}
+#joyHint{position:absolute;left:24px;bottom:44px;width:124px;height:124px;border-radius:50%;border:3px dashed rgba(255,244,214,.55);background:rgba(14,26,17,.35);display:none;place-items:center;text-align:center;font-weight:800;font-size:13px;line-height:1.2;pointer-events:none!important}
+@media (pointer:coarse){#dpad{display:none}#joyHint{display:grid}}
+body.joyusado #joyHint{display:none}
+#ouvirBtn{position:absolute;left:50%;bottom:142px;transform:translateX(-50%);min-height:44px;padding:0 18px;border-radius:99px;background:#fff4d6;color:#17301f;border:3px solid var(--sol);font-size:15px;font-weight:800;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+@media(max-width:600px){#ouvirBtn{bottom:192px}}
 #flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:9;transition:opacity .4s}
 #flash.on{opacity:.85;transition:none}
 #toast{position:fixed;z-index:6;top:70px;left:50%;transform:translateX(-50%);display:flex;gap:12px;align-items:center;padding:10px 16px 10px 10px;width:min(400px,calc(100% - 28px));animation:pop .35s ease-out}
@@ -148,6 +158,9 @@ button.chip:hover{border-color:var(--sol)}
   <p id="hint"></p>
   <p id="aim"></p>
   <button id="shoot">Fotografar</button>
+  <div id="dpad" aria-label="Setas para andar"><button class="cima" data-k="ArrowUp" aria-label="Andar para frente">↑</button><button class="corre" data-k="ShiftLeft" aria-label="Correr">correr</button><button class="esq" data-k="ArrowLeft" aria-label="Andar para a esquerda">←</button><button class="baixo" data-k="ArrowDown" aria-label="Andar para trás">↓</button><button class="dir" data-k="ArrowRight" aria-label="Andar para a direita">→</button></div>
+  <p id="joyHint">Arraste aqui<br>para andar</p>
+  <button id="ouvirBtn" hidden></button>
 </div>
 <div id="flash"></div>
 <aside id="toast" class="panel" hidden><img id="toastI" alt=""><div><p class="n" id="toastN"></p><b id="toastT"></b></div></aside>
@@ -575,6 +588,28 @@ for(const s of ST){const col=new T.Color(s.cor);
  s.cv=document.createElement('canvas');s.cv.width=512;s.cv.height=128;s.tex=new T.CanvasTexture(s.cv);
  const pl=new T.Mesh(new T.PlaneGeometry(2.8,.7),new T.MeshBasicMaterial({map:s.tex,side:T.DoubleSide}));pl.position.set(px,2.05,pz);pl.rotation.y=Math.atan2(ux,uz);scene.add(pl);
  for(const o of[-1.2,1.2]){const p=new T.Mesh(postG,postM);p.position.set(px+uz*o,0,pz-ux*o);p.castShadow=true;scene.add(p)}}
+/* balões de pássaro em cima das placas: tocar no balão toca o canto */
+const AVE_ST={entrada:'Bem-te-vi',econucleo:'Rolinha fogo-apagou',meliponario:'Cambacica',tropicais:'Sanhaço',lago:'Bem-te-vi',palmeiras:'Canário-da-terra',medicinais:'Galo-de-campina',sensorial:'Sabiá-laranjeira',bromelias:'Cambacica',cactos:'Galo-de-campina',orquideas:'Sanhaço',mata:'Sabiá-laranjeira'};
+const BALOES=[];if(!CanvasRenderingContext2D.prototype.roundRect)CanvasRenderingContext2D.prototype.roundRect=function(x,y,w,h,r){this.moveTo(x+r,y);this.arcTo(x+w,y,x+w,y+h,r);this.arcTo(x+w,y+h,x,y+h,r);this.arcTo(x,y+h,x,y,r);this.arcTo(x,y,x+w,y,r);this.closePath()};
+function balaoTex(nome){const c=document.createElement('canvas');c.width=320;c.height=240;const x=c.getContext('2d');
+ x.fillStyle='rgba(0,0,0,.18)';x.beginPath();x.roundRect(14,14,296,160,40);x.fill();
+ x.fillStyle='#fff4d6';x.strokeStyle='#f08a3c';x.lineWidth=8;x.beginPath();x.roundRect(8,8,296,160,40);x.fill();x.stroke();
+ x.beginPath();x.moveTo(130,164);x.lineTo(160,226);x.lineTo(190,164);x.closePath();x.fill();x.beginPath();x.moveTo(130,168);x.lineTo(160,226);x.lineTo(190,168);x.stroke();
+ x.fillStyle='#fff4d6';x.fillRect(128,150,64,20);
+ x.fillStyle='#17301f';x.textAlign='center';x.textBaseline='middle';x.font='400 52px '+BUNGEE;x.fillText('♪',60,74);
+ x.font='800 30px '+NUNITO;let n=nome;x.font='800 30px '+NUNITO;while(x.measureText(n).width>190&&n.length>4)n=n.slice(0,-2)+'…';x.fillText(n,186,64);
+ x.font='700 22px '+NUNITO;x.fillStyle='#5b6b5f';x.fillText('toque para ouvir',186,112);
+ const t=new T.CanvasTexture(c);t.anisotropy=4;return t}
+for(const s of ST){const nome=AVE_ST[s.id];if(!nome)continue;
+ const sp=new T.Sprite(new T.SpriteMaterial({map:balaoTex(nome),depthWrite:false,fog:false}));
+ let prev=null;for(const p of PATHS)p.forEach((q,i)=>{if(i>0&&q[0]===s.x&&q[1]===s.z)prev=p[i-1]});
+ const dx=prev[0]-s.x,dz=prev[1]-s.z,L=Math.hypot(dx,dz),ux=dx/L,uz=dz/L;
+ sp.position.set(s.x+uz*2.6,3.55,s.z-ux*2.6);sp.scale.set(2.2,1.65,1);sp.userData={ave:nome,y:3.55,f:s.x+s.z,st:s};sp.renderOrder=5;scene.add(sp);BALOES.push(sp)}
+const rayB=new T.Raycaster(),ndcB=new T.Vector2();
+function tocouBalao(cx,cy){ndcB.set(cx/innerWidth*2-1,-(cy/innerHeight)*2+1);rayB.setFromCamera(ndcB,camera);const h=rayB.intersectObjects(BALOES)[0];if(!h||h.distance>40)return false;ouvirBalao(h.object);return true}
+function ouvirBalao(b){const n=b.userData.ave;tocarAve(n);aveFicha=n;b.scale.set(2.5,1.9,1);setTimeout(()=>b.scale.set(2.2,1.65,1),250);
+ const el=$('#ave');el.textContent='♪ '+n+' · veja os hábitos no botão Pássaro';el.classList.add('on');clearTimeout(ouvirBalao.t);ouvirBalao.t=setTimeout(()=>el.classList.remove('on'),5000)}
+let balaoPerto=null;
 const drawSigns=()=>{plaque(gateCv,'Jardim Botânico do Recife');gateTex.needsUpdate=true;SIGNS.forEach(f=>f());for(const s of ST){plaque(s.cv,s.nome);s.tex.needsUpdate=true}};
 drawSigns();if(document.fonts&&document.fonts.load)document.fonts.load('40px Bungee').then(drawSigns).catch(()=>{});
 
@@ -717,6 +752,9 @@ function renderBook(){$('#bookL').innerHTML=ST.map(s=>{const ok=found.has(s.id);
 function toggleBook(v){book.hidden=v===undefined?!book.hidden:!v;if(!book.hidden){renderBook();if(!$('#cred').childElementCount)$('#cred').innerHTML=Object.values(REAL).flat().map(f=>`<li>${esc(f.src.replace('fotos/',''))}: <a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.autor)}</a>, ${esc(f.lic)}</li>`).join('')}}
 $('#cardX').onclick=()=>card.hidden=true;$('#bookX').onclick=()=>toggleBook(false);$('#bBook').onclick=()=>toggleBook();
 $('#endX').onclick=()=>endEl.hidden=true;
+document.querySelectorAll('#dpad button').forEach(b=>{const k=b.dataset.k,on=v=>{if(k==='ShiftLeft'){if(v){keys.ShiftLeft=!keys.ShiftLeft;b.classList.toggle('on',keys.ShiftLeft)}return}keys[k]=v;b.classList.toggle('on',v)};
+ b.addEventListener('pointerdown',e=>{e.preventDefault();try{b.setPointerCapture(e.pointerId)}catch(_){}on(true)});['pointerup','pointercancel','lostpointercapture'].forEach(ev=>b.addEventListener(ev,()=>{if(k!=='ShiftLeft')on(false)}));b.addEventListener('contextmenu',e=>e.preventDefault())});
+$('#ouvirBtn').onclick=()=>{if(balaoPerto)ouvirBalao(balaoPerto)};
 $('#bSound').onclick=()=>{muted=!muted;$('#bSound').textContent=muted?'Som desligado':'Som ligado';if(AC)master.gain.setTargetAtTime(muted?0:.9,AC.currentTime,.1);if(!muted)desbloquearSom()};
 
 /* minimapa */
@@ -741,13 +779,15 @@ addEventListener('keydown',e=>{if(!started)return;if(e.code==='KeyC'){toggleBook
  keys[e.code]=true;if(/^Arrow|Space/.test(e.code))e.preventDefault()});
 addEventListener('keyup',e=>{keys[e.code]=false});addEventListener('blur',()=>{for(const k in keys)keys[k]=false});
 let drag=null;const joy={on:false,id:null,ox:0,oy:0,x:0,y:0,mag:0};
-canvas.addEventListener('pointerdown',e=>{if(!started)return;canvas.focus();
- if(e.pointerType!=='mouse'&&e.clientX<innerWidth*.45&&!joy.on){Object.assign(joy,{on:true,id:e.pointerId,ox:e.clientX,oy:e.clientY});joyEl.style.left=e.clientX-60+'px';joyEl.style.top=e.clientY-60+'px';joyEl.classList.add('on')}
+canvas.addEventListener('pointerdown',e=>{if(!started)return;canvas.focus();toques[e.pointerId]={x:e.clientX,y:e.clientY,t:performance.now()};
+ if(e.pointerType!=='mouse'&&e.clientX<innerWidth*.45&&!joy.on){Object.assign(joy,{on:true,id:e.pointerId,ox:e.clientX,oy:e.clientY});document.body.classList.add('joyusado');joyEl.style.left=e.clientX-60+'px';joyEl.style.top=e.clientY-60+'px';joyEl.classList.add('on')}
  else if(!drag)drag={id:e.pointerId,x:e.clientX,y:e.clientY};
  try{canvas.setPointerCapture(e.pointerId)}catch(_){}});
 canvas.addEventListener('pointermove',e=>{if(joy.on&&e.pointerId===joy.id){let dx=e.clientX-joy.ox,dy=e.clientY-joy.oy;const d=Math.hypot(dx,dy);if(d>50){dx*=50/d;dy*=50/d}joy.x=dx/50;joy.y=dy/50;joy.mag=Math.min(1,d/50);knob.style.transform=`translate(${dx}px,${dy}px)`}
  else if(drag&&e.pointerId===drag.id){yaw-=(e.clientX-drag.x)*.006;pitch=clamp(pitch+(e.clientY-drag.y)*.004,.06,1.15);drag.x=e.clientX;drag.y=e.clientY}});
-const up=e=>{if(joy.on&&e.pointerId===joy.id){joy.on=false;joy.x=joy.y=joy.mag=0;joyEl.classList.remove('on');knob.style.transform=''}if(drag&&e.pointerId===drag.id)drag=null};
+const toques={};
+const up=e=>{const tq=toques[e.pointerId];delete toques[e.pointerId];if(tq&&e.type==='pointerup'&&Math.hypot(e.clientX-tq.x,e.clientY-tq.y)<10&&performance.now()-tq.t<450)tocouBalao(e.clientX,e.clientY);
+ if(joy.on&&e.pointerId===joy.id){joy.on=false;joy.x=joy.y=joy.mag=0;joyEl.classList.remove('on');knob.style.transform=''}if(drag&&e.pointerId===drag.id)drag=null};
 canvas.addEventListener('pointerup',up);canvas.addEventListener('pointercancel',up);
 canvas.addEventListener('wheel',e=>{if(!started)return;e.preventDefault();camD=clamp(camD+e.deltaY*.01,4,16)},{passive:false});
 addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()});
@@ -803,6 +843,8 @@ let aimT=0;
 /* ---------- jogo ---------- */
 let phase=0,lastS=0,zoneTxt='';
 const tgt=new T.Vector3(),want=new T.Vector3(),focus=new T.Vector3();
+const seta=(()=>{const sh=new T.Shape();sh.moveTo(0,.9);sh.lineTo(.62,0);sh.lineTo(.22,0);sh.lineTo(.22,-.7);sh.lineTo(-.22,-.7);sh.lineTo(-.22,0);sh.lineTo(-.62,0);sh.closePath();
+ const g=new T.ShapeGeometry(sh);g.rotateX(-PI/2);g.scale(1,1,-1);const m=new T.Mesh(g,new T.MeshBasicMaterial({color:'#fff27a',transparent:true,opacity:.85,depthWrite:false,side:T.DoubleSide}));m.scale.setScalar(1.25);m.renderOrder=4;m.visible=false;scene.add(m);return m})();
 function update(dt){
  let f=0,r=0;if(keys.KeyW||keys.ArrowUp)f++;if(keys.KeyS||keys.ArrowDown)f--;if(keys.KeyD||keys.ArrowRight)r++;if(keys.KeyA||keys.ArrowLeft)r--;
  if(joy.on){f-=joy.y;r+=joy.x}let mag=Math.hypot(f,r);if(mag>1){f/=mag;r/=mag;mag=1}
@@ -818,6 +860,10 @@ function update(dt){
  for(const s of SEEDS)if(!s.got&&Math.hypot(p.x-s.m.position.x,p.z-s.m.position.z)<1.5){s.got=true;s.m.visible=false;seeds++;tone([988,1319],.07,'sine');updHud()}
  mataF=sstep(-38,-60,p.z);scene.fog.near=35-20*mataF;scene.fog.far=150-85*mataF;scene.fog.color.copy(FOG).lerp(FOGM,mataF);hemi.intensity=.5-.15*mataF;
  if(AC){const t=AC.currentTime;bed.gain.setTargetAtTime(.11+.14*mataF,t,.5);cic.gain.setTargetAtTime(.03+.05*mataF,t,.5);buzz.gain.setTargetAtTime(Math.max(0,1-Math.hypot(p.x-26,p.z-72)/12)*.35,t,.3);water.gain.setTargetAtTime(Math.max(0,1-Math.hypot(p.x-43,p.z-4)/22)*.22,t,.3)}
+{let bp=null,bd=7;for(const b of BALOES){const d=Math.hypot(p.x-b.position.x,p.z-b.position.z);if(d<bd){bd=d;bp=b}}
+  if(bp!==balaoPerto){balaoPerto=bp;const ob=$('#ouvirBtn');ob.hidden=!bp;if(bp)ob.textContent='♪ Ouvir o canto: '+bp.userData.ave}
+  let alvo=null,ad=1e9;for(const s of ST)if(!found.has(s.id)){const d=Math.hypot(p.x-s.x,p.z-s.z);if(d<ad){ad=d;alvo=s}}
+  seta.visible=!!alvo&&ad>6;if(seta.visible){const a=Math.atan2(alvo.x-p.x,alvo.z-p.z);seta.position.set(p.x+Math.sin(a)*2.6,p.y+.12,p.z+Math.cos(a)*2.6);seta.rotation.y=a;seta.material.opacity=.55+.3*Math.sin(t*4)}}
  let z='';let best=17;for(const s of ST){const d=Math.hypot(p.x-s.x,p.z-s.z);if(d<best){best=d;z=s.nome}}
  aimT-=dt;if(aimT<=0){aimT=.2;const fb=framed();aimEl.textContent=fb?(fb.id in album?'Enquadrado: '+fb.nome+' (já está no álbum)':'Enquadrado: '+fb.nome+(touch?' · toque em Fotografar':' · aperte F')):''}
  if(!z)z=p.z>97?'BR-232':p.z<-42?'Mata Atlântica':'Jardim Botânico';if(z!==zoneTxt){zoneTxt=z;zoneEl.textContent=z}}
@@ -827,6 +873,7 @@ const clock=new T.Clock();let t=0;
 function loop(){requestAnimationFrame(loop);const dt=Math.min(.05,clock.getDelta());t+=dt;
  if(started)update(dt);else attract(dt);
  for(const s of ST){s.ring.rotation.y+=dt*1.5;s.ring.position.y=2.7+Math.sin(t*2+s.x)*.15}
+ for(const b of BALOES)b.position.y=b.userData.y+Math.sin(t*1.8+b.userData.f)*.12;
  for(const s of SEEDS)if(!s.got){s.m.rotation.y+=dt*2;s.m.position.y=1+Math.sin(t*2.5+s.ph)*.18}
  for(const b of BUT){const x=b.hx+Math.sin(t*.23*b.sp+b.ph)*5,z=b.hz+Math.sin(t*.31*b.sp+b.ph*2)*5;b.g.position.set(x,1.4+Math.sin(t*1.3+b.ph)*.5,z);b.g.rotation.y=Math.atan2(x-b.px,z-b.pz)-PI/2;b.px=x;b.pz=z;const fl=Math.sin(t*14+b.ph)*1.1;b.l.rotation.set(0,0,fl);b.r.rotation.set(0,PI,fl)}
  for(const b of BEES)b.m.position.set(b.cx+Math.cos(t*b.sp+b.ph)*b.r,1.3+Math.sin(t*b.sp*1.7+b.ph)*.4,b.cz+Math.sin(t*b.sp*1.3+b.ph)*b.r);
