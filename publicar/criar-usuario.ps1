@@ -1,5 +1,5 @@
 # Cria (ou troca a senha de) um usuario da gerencia do Jardim, com senha de 40 caracteres gerada no servidor.
-param([string]$Nome = 'marilia')
+param([string]$Nome = 'marilia', [string]$Papel = 'equipe')
 $chave = Join-Path $env:USERPROFILE '.ssh\servidulas_ed25519'
 $alvo = 'root@161.97.112.52'
 $opts = @('-i', $chave, '-o', 'IdentitiesOnly=yes', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15')
@@ -9,7 +9,7 @@ Write-Host "=== Criando o usuario $Nome na gerencia do Jardim ===" -ForegroundCo
 & ssh @opts $alvo 'rm -rf ~/pacote-gerencia'
 & scp @opts -r $pacote "${alvo}:pacote-gerencia"
 if ($LASTEXITCODE -ne 0) { Write-Host 'Falhou o envio.' -ForegroundColor Red; Read-Host 'Enter'; exit 1 }
-$saida = & ssh @opts $alvo "NOVO_USUARIO=$Nome bash ~/pacote-gerencia/instalar-gerencia.sh" 2>&1 | ForEach-Object { "$_" }
+$saida = & ssh @opts $alvo "DESTINO=homologacao NOVO_USUARIO=$Nome NOVO_PAPEL=$Papel bash ~/pacote-gerencia/instalar-gerencia.sh" 2>&1 | ForEach-Object { "$_" }
 $senha = $null
 foreach ($l in $saida) { $t = $l.Trim(); if ($t -match '^SENHAUSUARIO=(.+)$') { $senha = $Matches[1] } else { Write-Host $l } }
 if (-not $senha) { Write-Host "`nNao consegui criar o usuario. Confira a mensagem acima." -ForegroundColor Red; Read-Host 'Enter para fechar'; exit 1 }

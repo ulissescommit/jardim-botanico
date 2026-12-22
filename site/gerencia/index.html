@@ -75,7 +75,7 @@ dialog h2{font-size:17px;color:var(--mata)}
   <nav aria-label="Seções">
     <button data-aba="painel">Painel</button><button data-aba="escolas">Escolas</button>
     <button data-aba="visitas">Visitas</button><button data-aba="alunos">Alunos</button>
-    <button data-aba="ranking">Ranking</button><button data-aba="comentarios">Comentários</button><button id="sair" class="sec" style="color:var(--creme);border-color:rgba(255,244,214,.4)">Sair</button>
+    <button data-aba="ranking">Ranking</button><button data-aba="comentarios" data-so="dono">Comentários</button><button data-aba="opinioes" data-so="testador">Minhas opiniões</button><button id="sair" class="sec" style="color:var(--creme);border-color:rgba(255,244,214,.4)">Sair</button>
   </nav>
 </header>
 <main>
@@ -104,8 +104,14 @@ dialog h2{font-size:17px;color:var(--mata)}
     <div class="caixa"><div class="tabela" id="tAlunos"></div></div>
   </section>
 
+  <section data-sec="opinioes" hidden>
+    <div class="caixa"><h2>Minhas opiniões sobre o jogo</h2><p class="dica">Escreva o que achou, o que não funcionou e o que podia ter. Só o Ulisses e o assistente que cuida do jogo leem.</p>
+      <textarea id="opTexto" rows="6" maxlength="4000" placeholder="Ex.: no celular deitado o botão de foto cobre o mapa…"></textarea>
+      <div class="filtro" style="margin-top:10px"><button id="opEnviar">Enviar opinião</button><a class="btn sec" href="https://lara.jardimbotanicopernambuco.com/homologacao/" target="_blank" rel="noopener">Abrir o jogo (homologação)</a></div></div>
+    <div class="caixa"><h2>O que você já mandou</h2><div class="tabela" id="tOpinioes"></div></div>
+  </section>
   <section data-sec="comentarios" hidden>
-    <div class="caixa"><h2>Comentários dos testadores</h2><p class="dica">Enviados pelo botão 💬 Comentar no ambiente de teste (lara.jardimbotanicopernambuco.com/teste).</p><div class="tabela" id="tComent"></div></div>
+    <div class="caixa"><h2>Comentários dos testadores</h2><p class="dica">Enviados pela Lara: pelo botão 💬 Comentar na homologação (lara.jardimbotanicopernambuco.com/homologacao) ou pela área "Minhas opiniões" da gerência.</p><div class="tabela" id="tComent"></div></div>
   </section>
   <section data-sec="ranking" hidden>
     <div class="filtro"><label>Filtrar por escola<select id="rEscola"><option value="">Todas</option></select></label>
@@ -154,9 +160,9 @@ async function api(path,opt={}){const r=await fetch('/api'+path,{...opt,headers:
  let j={};try{j=await r.json()}catch(e){}
  if(r.status===401&&path!=='/admin/login'){sair();throw new Error('Sessão expirou. Entre de novo.')}
  if(!r.ok)throw new Error(j.erro||('Erro '+r.status));return j}
-function sair(){TOK='';sessionStorage.removeItem('jbr-adm');$('#app').hidden=true;$('#login').hidden=false;$('#senha').focus()}
+function sair(){TOK='';sessionStorage.removeItem('jbr-adm');sessionStorage.removeItem('jbr-papel');$('#app').hidden=true;$('#login').hidden=false;$('#senha').focus()}
 $('#sair').onclick=sair;
-$('#fLogin').onsubmit=async e=>{e.preventDefault();try{const j=await api('/admin/login',{method:'POST',body:{usuario:$('#usuario').value,senha:$('#senha').value}});TOK=j.token;sessionStorage.setItem('jbr-adm',TOK);$('#senha').value='';iniciar()}catch(err){msg(err.message,1)}};
+$('#fLogin').onsubmit=async e=>{e.preventDefault();try{const j=await api('/admin/login',{method:'POST',body:{usuario:$('#usuario').value,senha:$('#senha').value}});TOK=j.token;sessionStorage.setItem('jbr-adm',TOK);PAPEL=j.papel||'equipe';sessionStorage.setItem('jbr-papel',PAPEL);$('#senha').value='';iniciar()}catch(err){msg(err.message,1)}};
 $$('[data-fecha]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
 
 function tabela(cols,linhas,vazio){if(!linhas.length)return`<p class="vazio">${vazio}</p>`;
@@ -242,12 +248,17 @@ $('#csv').onclick=async ev=>{ev.preventDefault();try{const r=await fetch('/api/a
 
 async function telaComentarios(){const c=await api('/admin/comentarios');
  $('#tComent').innerHTML=tabela([{t:'Quando',f:x=>esc(new Date(x.ts).toLocaleString('pt-BR'))},{t:'Quem',f:x=>`<b>${esc(x.testador)}</b>`},{t:'Comentário',f:x=>`<div style="white-space:pre-wrap;max-width:520px">${esc(x.texto)}</div>`},
-  {t:'Aparelho',f:x=>{try{const j=JSON.parse(x.contexto||'{}');return esc([j.tela,j.toque?'toque':'mouse',j.deitado?'deitado':'em pé'].filter(Boolean).join(' · '))}catch(e){return''}}},
+  {t:'Aparelho',f:x=>{try{const j=JSON.parse(x.contexto||'{}');if(j.origem==='gerencia')return 'pela gerência';return esc([j.tela,j.toque?'toque':'mouse',j.deitado?'deitado':'em pé'].filter(Boolean).join(' · '))}catch(e){return''}}},
   {t:'',f:x=>`<button class="mini ${x.lido?'sec':''}" data-lido="${x.id}">${x.lido?'Lido ✓':'Marcar lido'}</button>`}],c,'Nenhum comentário ainda.')}
+async function telaOpinioes(){const c=await api('/admin/opinioes');
+ $('#tOpinioes').innerHTML=tabela([{t:'Quando',f:x=>esc(new Date(x.ts).toLocaleString('pt-BR'))},{t:'Opinião',f:x=>`<div style="white-space:pre-wrap;max-width:640px">${esc(x.texto)}</div>`},{t:'Situação',f:x=>x.lido?'<span class="tag">lida ✓</span>':'<span class="tag off">ainda não lida</span>'}],c,'Você ainda não mandou nenhuma opinião.')}
+$('#opEnviar').onclick=async()=>{const t=$('#opTexto').value.trim();if(t.length<2)return msg('Escreva sua opinião antes de enviar.',1);try{await api('/admin/opinioes',{method:'POST',body:{texto:t}});$('#opTexto').value='';msg('Opinião enviada. Obrigado!');telaOpinioes()}catch(e){msg(e.message,1)}};
+let PAPEL=sessionStorage.getItem('jbr-papel')||'equipe';
+function ajustaPapel(){document.querySelectorAll('nav [data-aba]').forEach(b=>{const so=b.dataset.so;const ver=PAPEL==='testador'?b.dataset.aba==='opinioes':(!so||so===PAPEL);b.hidden=!ver})}
 async function mostrar(arg){$$('nav [data-aba]').forEach(b=>b.dataset.aba===aba?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
  $$('[data-sec]').forEach(s=>s.hidden=s.dataset.sec!==aba);location.hash=aba;
- try{await({painel,escolas:telaEscolas,visitas:telaVisitas,alunos:()=>telaAlunos(arg),ranking:telaRanking,comentarios:telaComentarios})[aba]()}catch(e){msg(e.message,1)}}
-function iniciar(){$('#quem').textContent=(TOK.split('.')[1]||'');$('#login').hidden=true;$('#app').hidden=false;aba=(location.hash.slice(1)||'painel');if(!['painel','escolas','visitas','alunos','ranking','comentarios'].includes(aba))aba='painel';mostrar()}
+ try{await({painel,escolas:telaEscolas,visitas:telaVisitas,alunos:()=>telaAlunos(arg),ranking:telaRanking,comentarios:telaComentarios,opinioes:telaOpinioes})[aba]()}catch(e){msg(e.message,1)}}
+function iniciar(){$('#quem').textContent=(TOK.split('.')[1]||'');$('#login').hidden=true;$('#app').hidden=false;aba=(location.hash.slice(1)||'painel');if(!['painel','escolas','visitas','alunos','ranking','comentarios','opinioes'].includes(aba))aba='painel';ajustaPapel();if(PAPEL==='testador')aba='opinioes';else if((aba==='comentarios'&&PAPEL!=='dono')||aba==='opinioes')aba='painel';mostrar()}
 TOK?iniciar():sair();
 </script>
 </body></html>

@@ -22,6 +22,7 @@ USERS_FILE = os.environ.get('JARDIM_USUARIOS', 'usuarios.txt')
 TOKEN_ELK_FILE = os.environ.get('JARDIM_TOKEN_ELK', 'token-elk.txt')
 TOKEN_COM_FILE = os.environ.get('JARDIM_TOKEN_COMENT', 'token-comentarios.txt')
 DOMINIO = 'jardimbotanicopernambuco.com'
+DONO = os.environ.get('JARDIM_DONO', 'ula')
 LIM = {'quiz': 120, 'fotos': 17, 'sementes': 24, 'estacoes': 12}
 PESO = {'quiz': 1, 'fotos': 5, 'sementes': 2, 'estacoes': 3}
 MAXPTS = sum(LIM[k] * PESO[k] for k in LIM)
@@ -80,14 +81,20 @@ def hash_senha(senha, sal=None):
     sal = sal or secrets.token_hex(16)
     return 'pbkdf2$200000$' + sal + '$' + hashlib.pbkdf2_hmac('sha256', senha.encode(), sal.encode(), 200000).hex()
 
-def usuarios():
+def usuarios(com_papel=False):
     u = {}
     try:
         with open(USERS_FILE) as f:
             for l in f:
-                if ':' in l: n, h = l.strip().split(':', 1); u[n] = h
+                if ':' in l:
+                    partes = l.strip().split(':'); n, h = partes[0], partes[1]; papel = partes[2] if len(partes) > 2 else 'equipe'
+                    u[n] = (h, papel) if com_papel else h
     except FileNotFoundError: pass
     return u
+
+def papel(usuario):
+    if usuario == DONO: return 'dono'
+    return usuarios(True).get(usuario, ('', 'equipe'))[1]
 
 def confere(usuario, senha):
     usuario = (usuario or '').strip().lower()
@@ -106,8 +113,8 @@ def admin_ok(tok):
     try:
         corpo, sig = tok.rsplit('.', 1); exp, usuario = corpo.split('.', 1)
         ok = int(exp) > time.time() and hmac.compare_digest(sig, hmac.new(SEGREDO, corpo.encode(), 'sha256').hexdigest())
-        return ok and usuario in usuarios()
-    except Exception: return False
+        return usuario if ok and usuario in usuarios() else None
+    except Exception: return None
 
 falhas = {}
 TIPOS_EV = {'abrir', 'jogar', 'completo', 'turma', 'ranking', 'foto', 'quiz'}
@@ -213,7 +220,9 @@ class H(BaseHTTPRequestHandler):
             if p.startswith('/admin'):
                 if p == '/admin/login' and m == 'POST': return self.login()
                 tok = (self.headers.get('Authorization') or '').removeprefix('Bearer ').strip()
-                if not admin_ok(tok): return self.erro(401, 'faça login')
+                u = admin_ok(tok)
+                if not u: return self.erro(401, 'faça login')
+                self.usuario, self.papel = u, papel(u)
                 return self.admin(m, p[6:], qs)
             if m == 'GET' and p == '/ranking':
                 return self.out(200, ranking(txt(qs.get('visita'), 8).upper() or None, int(qs['escola']) if qs.get('escola', '').isdigit() else None))
@@ -350,7 +359,7 @@ class H(BaseHTTPRequestHandler):
         u = confere(str(d.get('usuario', '')), str(d.get('senha', '')).strip())
         if u:
             falhas.pop(ip, None); print('login ok:', u, ip, flush=True)
-            return self.out(200, {'token': token_admin(u), 'usuario': u, 'horas': SESS_H})
+            return self.out(200, {'token': token_admin(u), 'usuario': u, 'papel': papel(u), 'horas': SESS_H})
         falhas.setdefault(ip, []).append(time.time()); time.sleep(1)
         return self.erro(401, 'senha errada')
 
@@ -358,6 +367,17 @@ class H(BaseHTTPRequestHandler):
         parts = [s for s in p.split('/') if s]; rec = parts[0] if parts else ''
         rid = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else None
         acao = parts[2] if len(parts) > 2 else None
+        if rec == 'eu' and m == 'GET': return self.out(200, {'usuario': self.usuario, 'papel': self.papel})
+        if rec == 'opinioes':
+            if m == 'POST':
+                texto = str(self.corpo().get('texto', '')).strip()[:4000]
+                if len(texto) < 2: raise ValueError('escreva a opinião')
+                x('INSERT INTO comentarios(ts,testador,texto,contexto) VALUES(?,?,?,?)', (datetime.now().astimezone().isoformat(timespec='seconds'), self.usuario.capitalize(), texto, json.dumps({'origem': 'gerencia'})))
+                return self.out(200, {'ok': True})
+            if m == 'GET':
+                return self.out(200, q('SELECT id,ts,texto,lido FROM comentarios WHERE lower(testador)=? ORDER BY id DESC', (self.usuario.lower(),)))
+        if self.papel == 'testador': return self.erro(403, 'acesso só às suas opiniões')
+        if rec == 'comentarios' and self.papel != 'dono': return self.erro(403, 'só o dono vê os comentários')
         if rec == 'resumo' and m == 'GET':
             r = q('''SELECT (SELECT COUNT(*) FROM escolas) escolas,(SELECT COUNT(*) FROM visitas) visitas,
                      (SELECT COUNT(*) FROM alunos) alunos,(SELECT COUNT(*) FROM alunos WHERE pontuacao>0) jogaram,
@@ -463,13 +483,14 @@ class H(BaseHTTPRequestHandler):
 
 if __name__ == '__main__':
     import sys
-    if len(sys.argv) == 3 and sys.argv[1] == '--novo-usuario':
-        nome = sys.argv[2].strip().lower()
+    if len(sys.argv) in (3, 4) and sys.argv[1] == '--novo-usuario':
+        nome = sys.argv[2].strip().lower(); novo_papel = sys.argv[3] if len(sys.argv) == 4 else 'equipe'
+        if novo_papel not in ('equipe', 'testador'): sys.exit('papel inválido')
         if not re.fullmatch(r'[a-z][a-z0-9._-]{1,30}', nome) or nome == 'admin': sys.exit('nome de usuário inválido')
         alf = string.ascii_letters + string.digits
         senha = ''.join(secrets.choice(alf) for _ in range(40))
-        u = usuarios(); u[nome] = hash_senha(senha)
-        with open(USERS_FILE + '.novo', 'w') as f: f.write(''.join(f'{k}:{v}\n' for k, v in u.items()))
+        u = usuarios(True); u[nome] = (hash_senha(senha), novo_papel)
+        with open(USERS_FILE + '.novo', 'w') as f: f.write(''.join(f'{k}:{h}:{pp}\n' for k, (h, pp) in u.items()))
         os.chmod(USERS_FILE + '.novo', 0o600); os.replace(USERS_FILE + '.novo', USERS_FILE)
         print('SENHAUSUARIO=' + senha); sys.exit(0)
     if len(sys.argv) == 3 and sys.argv[1] == '--novo-testador':

@@ -89,6 +89,6 @@ if [[ -n ${TESTADOR:-} ]]; then
   C=$(curl -s -o /dev/null -w '%{http_code}' -m 10 --resolve "lara.jardimbotanicopernambuco.com:443:127.0.0.1" https://lara.jardimbotanicopernambuco.com/api/testador || true); echo "    testador na api: HTTP $C"
 fi
 if [[ -n ${NOVO_USUARIO:-} ]]; then
-  runuser -u jardimapi -- env JARDIM_USUARIOS=$DADOS/usuarios.txt JARDIM_DB=$DADOS/jardim.db JARDIM_SENHA_FILE=$DADOS/senha-admin.txt python3 $APP/servidor.py --novo-usuario "$NOVO_USUARIO"
+  runuser -u jardimapi -- env JARDIM_USUARIOS=$DADOS/usuarios.txt JARDIM_DB=$DADOS/jardim.db JARDIM_SENHA_FILE=$DADOS/senha-admin.txt python3 $APP/servidor.py --novo-usuario "$NOVO_USUARIO" ${NOVO_PAPEL:-equipe}
   echo "==> usuario $NOVO_USUARIO criado (senha nova de 40 caracteres)"
 fi
