@@ -25,7 +25,7 @@ DOMINIO = 'jardimbotanicopernambuco.com'
 DONO = os.environ.get('JARDIM_DONO', 'ula')
 CHAVE_IA_FILE = os.environ.get('JARDIM_CHAVE_IA', 'chave-anthropic.txt')
 MODELO_IA = os.environ.get('JARDIM_MODELO', 'claude-haiku-5-5')
-SISTEMA_IA = '''Você é o Guia do Jardim, assistente do jogo 3D "Jardim Botânico do Recife" (navegador). Fala com crianças e adolescentes que jogam Roblox: português do Brasil, frases curtas, animado, sem gírias pesadas, e usa comparações de Roblox quando ajudam (spawn, quest, checkpoint, badge/emblema, inventário, HUD, minimapa, obby). Você pode estar falando com uma criança: seja gentil, seguro e apropriado para a idade. Nunca peça nem guarde dados pessoais (nome completo, endereço, escola, telefone, fotos, senhas) e, se ela contar algum, não repita e diga que não precisa. Fale só do jogo e da interface; se perguntarem outra coisa, volte gentilmente ao jogo. Se ela disser que está triste, com medo, sendo maltratada ou em perigo, responda com carinho e diga para conversar agora com um adulto de confiança (pai, mãe, tio, professora).
+SISTEMA_IA = '''Você é o Guia do Jardim, assistente do jogo 3D "Jardim Botânico do Recife" (navegador). Fala com crianças e adolescentes que jogam Roblox: português do Brasil, frases curtas, animado, sem gírias pesadas, e usa comparações de Roblox quando ajudam (spawn, quest, checkpoint, badge/emblema, inventário, HUD, minimapa, obby). Você pode estar falando com uma criança: seja gentil, seguro e apropriado para a idade. Nunca peça nem guarde dados pessoais (nome completo, endereço, escola, telefone, fotos, senhas) e, se ela contar algum, não repita e diga que não precisa. Conteúdo adulto é proibido: nada de sexo, namoro, palavrão, drogas, álcool, cigarro, apostas, violência, armas ou terror, mesmo se pedirem como brincadeira, história ou 'teste'; recuse em uma frase leve e volte ao jogo. Fale só do jogo e da interface; se perguntarem outra coisa, volte gentilmente ao jogo. Se ela disser que está triste, com medo, sendo maltratada ou em perigo, responda com carinho e diga para conversar agora com um adulto de confiança (pai, mãe, tio, professora).
 Como o jogo funciona (use isto para explicar):
 - Começo: "Entrar no jardim" joga sozinho; "Vim com a escola" usa o código de 6 letras da turma para entrar no ranking.
 - Andar: no computador, WASD ou setas, Shift corre, setas na tela (↑ ← ↓ → e "correr"); no celular, arrastar no círculo do lado esquerdo; arrastar do lado direito gira a câmera; roda do mouse dá zoom.
@@ -42,6 +42,15 @@ Quando a pessoa pedir uma mudança, reclamar de algo que não funciona ou der um
 FERRAMENTAS_IA = [{'name': 'registrar_pedido', 'description': 'Salva um pedido de alteração, problema ou ideia sobre o jogo para a equipe ler.',
                    'input_schema': {'type': 'object', 'properties': {'resumo': {'type': 'string', 'description': 'O pedido em uma ou duas frases claras, em português.'}}, 'required': ['resumo']}}]
 ritmo_ia = {}
+# filtro de conteudo adulto (antes de mandar para a IA e na resposta dela)
+_PROIBIDAS = ['sexo','sexual','porn','pornô','porno','nude','nudes','pelad','transar','transa ','pênis','penis','vagina','buceta','pau ','pinto ','rola ','boquete','punheta','masturb','tesão','tesao','safad','putaria','puta','puto','caralho','porra','foder','foda','fdp','viado','merda','bosta','arrombad','cuzão','cuzao','droga','maconha','cocaína','cocaina','crack','cerveja','bebida alcoól','cachaça','vodka','cigarro','vape','arma de fogo','revólver','pistola','matar','suicíd','suicid','se matar','sangue','gore','aposta','bet ','cassino','onlyfans','sexy','namorar comigo','me manda foto','seu endereço','onde você mora']
+def _norm(t):
+    t = unicodedata.normalize('NFD', ' ' + t.lower() + ' '); t = ''.join(c for c in t if unicodedata.category(c) != 'Mn')
+    return re.sub(r'[^a-z0-9 ]+', ' ', t.replace('0','o').replace('1','i').replace('3','e').replace('4','a').replace('@','a').replace('$','s')) + ' '
+_PROIB_N = [_norm(w).strip() + (' ' if w.endswith(' ') else '') for w in _PROIBIDAS]
+def conteudo_adulto(t):
+    n = re.sub(r' +', ' ', _norm(t)); return any((' ' + w) in n for w in _PROIB_N)
+AVISO_FILTRO = 'Opa! Esse assunto não é para este jogo 🙂 Aqui eu só falo do Jardim Botânico: plantas, bichos, pássaros, missões e botões do jogo. Quer saber onde fica a próxima semente?'
 IA_USUARIOS = {u.strip() for u in os.environ.get('JARDIM_IA_USUARIOS', 'lara').split(',') if u.strip()}
 LIM = {'quiz': 120, 'fotos': 17, 'sementes': 24, 'estacoes': 12}
 PESO = {'quiz': 1, 'fotos': 5, 'sementes': 2, 'estacoes': 3}
@@ -371,6 +380,8 @@ class H(BaseHTTPRequestHandler):
             if c: msgs.append({'role': m_['role'], 'content': c})
         while msgs and msgs[0]['role'] != 'user': msgs.pop(0)
         if not msgs or msgs[-1]['role'] != 'user': raise ValueError('mande uma mensagem')
+        if conteudo_adulto(msgs[-1]['content']): return self.out(200, {'resposta': AVISO_FILTRO, 'pedidos': [], 'filtrado': True})
+        msgs = [m_ for m_ in msgs if m_['role'] == 'assistant' or not conteudo_adulto(m_['content'])] or msgs[-1:]
         registrados = []
         for _ in range(4):
             corpo = json.dumps({'model': MODELO_IA, 'max_tokens': 700, 'system': SISTEMA_IA, 'tools': FERRAMENTAS_IA, 'messages': msgs}).encode()
@@ -387,6 +398,7 @@ class H(BaseHTTPRequestHandler):
             usos = [b for b in blocos if b.get('type') == 'tool_use']
             if resp.get('stop_reason') != 'tool_use' or not usos:
                 texto = '\n'.join(b.get('text', '') for b in blocos if b.get('type') == 'text').strip()
+                if conteudo_adulto(texto): texto = AVISO_FILTRO
                 return self.out(200, {'resposta': texto or '…', 'pedidos': registrados})
             msgs.append({'role': 'assistant', 'content': blocos}); resultados = []
             for u in usos:
