@@ -42,6 +42,10 @@ Quando a pessoa pedir uma mudança, reclamar de algo que não funciona ou der um
 FERRAMENTAS_IA = [{'name': 'registrar_pedido', 'description': 'Salva um pedido de alteração, problema ou ideia sobre o jogo para a equipe ler.',
                    'input_schema': {'type': 'object', 'properties': {'resumo': {'type': 'string', 'description': 'O pedido em uma ou duas frases claras, em português.'}}, 'required': ['resumo']}}]
 ritmo_ia = {}
+CHAVE_RUIM = {'v': None}
+def chave_ok():
+    c = ler_token(CHAVE_IA_FILE)
+    return c if c and c != CHAVE_RUIM['v'] else ''
 # filtro de conteudo adulto (antes de mandar para a IA e na resposta dela)
 _PROIBIDAS = ['sexo','sexual','porn','pornô','porno','nude','nudes','pelad','transar','transa ','pênis','penis','vagina','buceta','pau ','pinto ','rola ','boquete','punheta','masturb','tesão','tesao','safad','putaria','puta','puto','caralho','porra','foder','foda','fdp','viado','merda','bosta','arrombad','cuzão','cuzao','droga','maconha','cocaína','cocaina','crack','cerveja','bebida alcoól','cachaça','vodka','cigarro','vape','arma de fogo','revólver','pistola','matar','suicíd','suicid','se matar','sangue','gore','aposta','bet ','cassino','onlyfans','sexy','namorar comigo','me manda foto','seu endereço','onde você mora']
 def _norm(t):
@@ -343,7 +347,7 @@ class H(BaseHTTPRequestHandler):
 
     def testador_publico(self):
         t = self.testador_atual()
-        return self.out(200, {'nome': t['nome'], 'guia': bool(ler_token(CHAVE_IA_FILE))}) if t else self.erro(404, 'não é um ambiente de teste')
+        return self.out(200, {'nome': t['nome'], 'guia': bool(chave_ok())}) if t else self.erro(404, 'não é um ambiente de teste')
 
     def comentario(self):
         t = self.testador_atual()
@@ -365,7 +369,7 @@ class H(BaseHTTPRequestHandler):
 
     def chat_ia(self):
         if self.usuario not in IA_USUARIOS: return self.erro(403, 'o assistente é só para a usuária ' + ', '.join(sorted(IA_USUARIOS)))
-        chave = ler_token(CHAVE_IA_FILE)
+        chave = chave_ok()
         if not chave: return self.erro(503, 'o assistente ainda não foi configurado (falta a chave da Anthropic no servidor)')
         agora_t = time.time(); r = [t for t in ritmo_ia.get(self.usuario, []) if agora_t - t < 600]
         if len(r) >= 40: return self.erro(429, 'muitas mensagens seguidas; espere alguns minutos')
@@ -391,6 +395,7 @@ class H(BaseHTTPRequestHandler):
                 with urllib.request.urlopen(req, timeout=60) as f: resp = json.load(f)
             except urllib.error.HTTPError as e:
                 det = e.read()[:300].decode('utf-8', 'replace'); print('IA erro', e.code, det, flush=True)
+                if e.code in (401, 403): CHAVE_RUIM['v'] = chave; return self.erro(503, 'o Guia está em manutenção; tente mais tarde')
                 return self.erro(502, f'o assistente não respondeu agora (erro {e.code})')
             except Exception as e:
                 print('IA falha', e, flush=True); return self.erro(502, 'o assistente não respondeu agora')
@@ -456,7 +461,7 @@ class H(BaseHTTPRequestHandler):
             if m == 'GET':
                 return self.out(200, q('SELECT id,ts,texto,lido FROM comentarios WHERE lower(testador)=? ORDER BY id DESC', (self.usuario.lower(),)))
         if rec == 'chat' and m == 'POST': return self.chat_ia()
-        if rec == 'chat' and m == 'GET': return self.out(200, {'ativo': self.usuario in IA_USUARIOS and bool(ler_token(CHAVE_IA_FILE))})
+        if rec == 'chat' and m == 'GET': return self.out(200, {'ativo': self.usuario in IA_USUARIOS and bool(chave_ok())})
         if self.papel == 'testador': return self.erro(403, 'acesso só às suas opiniões')
         if self.papel == 'agente' and rec != 'comentarios': return self.erro(403, 'o agente só lê os pedidos')
         if rec == 'comentarios' and self.papel not in ('dono', 'agente'): return self.erro(403, 'só o dono vê os comentários')
