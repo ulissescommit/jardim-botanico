@@ -32,7 +32,7 @@ $SITE, jardim.olimposec.com, jardimbotanicopernambuco.com, www.jardimbotanicoper
 	}
 }
 
-# ambiente da Lara (API e dados clonados da producao, porta 8096): https://lara.jardimbotanicopernambuco.com/teste (sem cache, fora do Google)
+# ambiente da Lara (API e dados clonados da producao, porta 8096): https://lara.jardimbotanicopernambuco.com/homologacao e /gerencia (sem cache, fora do Google)
 lara.jardimbotanicopernambuco.com {
 	header {
 		-Server
@@ -44,21 +44,21 @@ lara.jardimbotanicopernambuco.com {
 	handle /api/* {
 		reverse_proxy 127.0.0.1:8096
 	}
-	redir /opinioes /gerencia/#comentarios 302
-	redir / /homologacao/ 302
-	redir /teste /teste/ 302
+	redir /opinioes /gerencia/#assistente 302
 	redir /homologacao /homologacao/ 302
-	handle_path /teste/* {
-		root * /var/www/jardim-teste
-		file_server
-	}
+	redir /gerencia /gerencia/ 302
+	redir /ranking* /homologacao/ranking/ 302
+	# so homologacao e gerencia (dados e API do clone); nada aponta para a producao
 	handle_path /homologacao/* {
 		root * /var/www/jardim-homologacao
 		file_server
 	}
-	handle {
+	handle /gerencia/* {
 		root * /var/www/jardim-homologacao
 		file_server
+	}
+	handle {
+		redir * /homologacao/ 302
 	}
 }
 # jardim-botanico fim
