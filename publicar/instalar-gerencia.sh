@@ -105,10 +105,10 @@ if [[ -n ${TESTADOR:-} ]]; then
   echo "TOKENCOMENT=$(cat $DADOS/token-comentarios.txt)"
   C=$(curl -s -o /dev/null -w '%{http_code}' -m 10 --resolve "lara.jardimbotanicopernambuco.com:443:127.0.0.1" https://lara.jardimbotanicopernambuco.com/api/testador || true); echo "    testador na api: HTTP $C"
 fi
-# senha da lara definida pelo dono (arquivo temporario, apagado em seguida) - vale na producao e no ambiente da Lara
+# senha da lara definida pelo dono (arquivo temporario, apagado em seguida) - so no ambiente da Lara (producao intocada)
 if [[ -s senha-lara.tmp ]]; then
   install -m 600 -o jardimapi -g jardimapi senha-lara.tmp /tmp/jardim-senha.tmp
-  for B in "$DADOS" "$DT"; do runuser -u jardimapi -- env JARDIM_USUARIOS=$B/usuarios.txt JARDIM_DB=$B/jardim.db JARDIM_SENHA_FILE=$B/senha-admin.txt python3 $APP/servidor.py --definir-senha lara /tmp/jardim-senha.tmp; done
+  for B in "$DT"; do runuser -u jardimapi -- env JARDIM_USUARIOS=$B/usuarios.txt JARDIM_DB=$B/jardim.db JARDIM_SENHA_FILE=$B/senha-admin.txt python3 $APP/servidor.py --definir-senha lara /tmp/jardim-senha.tmp; done
   shred -u /tmp/jardim-senha.tmp senha-lara.tmp 2>/dev/null || rm -f /tmp/jardim-senha.tmp senha-lara.tmp
 fi
 # chave da Anthropic para o assistente (so no ambiente da Lara)

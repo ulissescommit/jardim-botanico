@@ -37,6 +37,7 @@ Como o jogo funciona (use isto para explicar):
 - Balões ♪ em cima das placas: tocar toca o canto do pássaro daquele lugar.
 - Pontuação do ranking: quiz + 5 por foto + 2 por semente + 3 por ponto visitado (máximo 289).
 - Botão 💬 Comentar e a aba "Pedidos de alteração" mandam ideias para a equipe.
+Tela: o jogo se ajusta sozinho ao tamanho da janela (computador, celular em pé ou deitado, tablet); o HUD e os botões encolhem em telas largas e baixas. Se ela reclamar que algo está grande, pequeno, cortado, apertado ou "wide" demais, ou que não cabe na tela, NÃO discuta: pergunte só o que faltar (em que aparelho e se o celular estava em pé ou deitado, qual parte ficou ruim) e registre o pedido; os dados da tela dela já vão junto automaticamente.
 Quando a pessoa pedir uma mudança, reclamar de algo que não funciona ou der uma ideia para o jogo, chame a ferramenta registrar_pedido com um resumo claro (o que, onde, em qual aparelho se ela disser) e depois confirme em uma frase que o pedido foi anotado para a equipe. Não prometa prazo. Responda em no máximo 6 frases, a não ser que peçam passo a passo.'''
 FERRAMENTAS_IA = [{'name': 'registrar_pedido', 'description': 'Salva um pedido de alteração, problema ou ideia sobre o jogo para a equipe ler.',
                    'input_schema': {'type': 'object', 'properties': {'resumo': {'type': 'string', 'description': 'O pedido em uma ou duas frases claras, em português.'}}, 'required': ['resumo']}}]
@@ -361,6 +362,8 @@ class H(BaseHTTPRequestHandler):
         if len(r) >= 40: return self.erro(429, 'muitas mensagens seguidas; espere alguns minutos')
         r.append(agora_t); ritmo_ia[self.usuario] = r
         d = self.corpo(); hist = d.get('mensagens') or []
+        tela = d.get('tela') if isinstance(d.get('tela'), dict) else {}
+        tela = {k: str(v)[:80] for k, v in list(tela.items())[:8]}
         msgs = []
         for m_ in hist[-20:]:
             if not isinstance(m_, dict) or m_.get('role') not in ('user', 'assistant'): continue
@@ -390,7 +393,7 @@ class H(BaseHTTPRequestHandler):
                 if u.get('name') == 'registrar_pedido':
                     resumo = str((u.get('input') or {}).get('resumo', '')).strip()[:1500]
                     if resumo:
-                        x('INSERT INTO comentarios(ts,testador,texto,contexto) VALUES(?,?,?,?)', (datetime.now().astimezone().isoformat(timespec='seconds'), self.usuario.capitalize(), resumo, json.dumps({'origem': 'assistente'})))
+                        x('INSERT INTO comentarios(ts,testador,texto,contexto) VALUES(?,?,?,?)', (datetime.now().astimezone().isoformat(timespec='seconds'), self.usuario.capitalize(), resumo, json.dumps({'origem': 'assistente', 'tela': tela})))
                         registrados.append(resumo)
                     resultados.append({'type': 'tool_result', 'tool_use_id': u['id'], 'content': 'Pedido salvo para a equipe.' if resumo else 'Resumo vazio, nada salvo.'})
                 else:
