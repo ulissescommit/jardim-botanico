@@ -88,6 +88,12 @@ systemctl daemon-reload; systemctl enable jardim-api-teste >/dev/null 2>&1; syst
 for i in $(seq 1 15); do curl -fs http://127.0.0.1:8096/api/saude >/dev/null && break; sleep 1; done
 curl -fs http://127.0.0.1:8096/api/saude >/dev/null && echo "==> API da Lara (clone) no ar em 127.0.0.1:8096" || { journalctl -u jardim-api-teste -n 20 --no-pager; exit 1; }
 if [[ ${SELINUX_HTTPD:-} == 1 ]] || ps -eZ | grep -q 'httpd_t.*caddy'; then semanage port -a -t http_port_t -p tcp 8096 2>/dev/null || semanage port -m -t http_port_t -p tcp 8096 2>/dev/null || true; fi
+# senha de entrada do site da Lara (usuario "lara"); vira hash bcrypt e o texto e apagado
+if [[ -s senha-site-lara.tmp ]]; then
+  caddy hash-password --plaintext "$(tr -d '\r\n' < senha-site-lara.tmp)" > /etc/caddy/lara-site.hash
+  chmod 600 /etc/caddy/lara-site.hash; shred -u senha-site-lara.tmp 2>/dev/null || rm -f senha-site-lara.tmp
+  echo "==> senha de entrada do lara.jardimbotanicopernambuco.com definida"
+fi
 bash ./caddy-jardim.sh
 for H in jardimbotanicopernambuco.com jardim.olimposec.com; do
   C=$(curl -s -o /dev/null -w '%{http_code}' -m 10 --resolve "$H:443:127.0.0.1" "https://$H/api/saude" || true)

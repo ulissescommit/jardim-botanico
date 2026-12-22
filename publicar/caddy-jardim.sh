@@ -12,6 +12,12 @@ BK=$CF.bak.jardim.$(date +%Y%m%d%H%M%S)
 cp -a "$CF" "$BK"; echo "==> backup do Caddyfile: $BK"
 # remove bloco antigo do jardim (entre marcadores) e acrescenta o novo
 awk '/^# jardim-botanico inicio/{skip=1} !skip{print} /^# jardim-botanico fim/{skip=0}' "$BK" > "$CF.novo"
+LARAAUTH=""
+if [[ -s /etc/caddy/lara-site.hash ]]; then
+  LARAAUTH="	basicauth {
+		lara $(tr -d '\r\n' < /etc/caddy/lara-site.hash)
+	}"
+fi
 cat >> "$CF.novo" <<BLOCO
 
 # jardim-botanico inicio
@@ -41,6 +47,7 @@ lara.jardimbotanicopernambuco.com {
 		X-Content-Type-Options nosniff
 	}
 	encode gzip
+$LARAAUTH
 	handle /api/* {
 		reverse_proxy 127.0.0.1:8096
 	}

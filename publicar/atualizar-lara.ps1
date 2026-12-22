@@ -10,6 +10,8 @@ Write-Host '=== Atualizando o ambiente da Lara ===' -ForegroundColor Green
 if ($LASTEXITCODE -ne 0) { Write-Host 'Falhou o envio.' -ForegroundColor Red; Read-Host 'Enter'; exit 1 }
 $ns = Join-Path $aqui 'nova-senha-lara.txt'
 if (Test-Path $ns) { & scp @opts $ns "${alvo}:pacote-gerencia/senha-lara.tmp"; Remove-Item $ns -Force; Write-Host 'Senha nova da lara enviada.' }
+$ss = Join-Path $aqui 'senha-site-lara.txt'
+if (Test-Path $ss) { & scp @opts $ss "${alvo}:pacote-gerencia/senha-site-lara.tmp"; Remove-Item $ss -Force; Write-Host 'Senha de entrada do site da Lara enviada.' }
 $ck = Join-Path $aqui 'chave-anthropic.txt'
 if (Test-Path $ck) { & scp @opts $ck "${alvo}:pacote-gerencia/chave-anthropic.txt"; Write-Host 'Chave do assistente enviada (pode apagar chave-anthropic.txt daqui se quiser).' }
 & ssh @opts $alvo 'DESTINO=homologacao bash ~/pacote-gerencia/instalar-gerencia.sh' 2>&1 | ForEach-Object { "$_" } | Where-Object { $_ -notmatch '^TOKEN|^SENHA' }
